@@ -1290,7 +1290,19 @@ async function init() {
   restoreSession();
   render();
   updateNowUI();
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    const hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.register('sw.js').then((reg) => {
+      // Look for a new version each time Tape comes back to the screen.
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+    }).catch(() => {});
+    // A new version took over: reload into it, but never in the middle of a song.
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController) return;
+      const reload = () => { dlog('reloading into new version'); saveSession(); location.reload(); };
+      if (audio.paused || isSilent()) reload(); else audio.addEventListener('pause', reload, { once: true });
+    });
+  }
   syncSoon();
 }
 init();
