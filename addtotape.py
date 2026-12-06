@@ -4,6 +4,7 @@ Runs in a-Shell on iPhone:  python3 ~/Documents/addtotape.py "<youtube link>"
 Tape picks the song up from the inbox automatically the next time it opens.
 
 Setup (once): Tape > Add music > Auto-import > "Copy a-Shell setup", then paste in a-Shell.
+(a-Shell runs one command per line: "&&" and ";" don't work there.)
 """
 import base64
 import json
@@ -19,6 +20,7 @@ HOME = os.environ.get('TAPE_HOME') or os.path.expanduser('~/Documents')
 MUSIC = os.path.join(HOME, 'Music')
 TOKEN_FILE = os.path.join(HOME, '.tape-token')
 REPO = 'tape-inbox'
+SCRIPT_URL = os.environ.get('TAPE_SCRIPT_URL') or 'https://prajwal-svag.github.io/tape/addtotape.py'
 
 # Same options as the plain yt-dlp command: best m4a audio, title/artist/cover embedded.
 YTDLP_ARGS = [
@@ -94,6 +96,11 @@ def setup(token):
     os.makedirs(MUSIC, exist_ok=True)
     with open(TOKEN_FILE, 'w') as f:
         f.write(token)
+    # Save (or update) this script where the "Add to Tape" Shortcut runs it from.
+    with urllib.request.urlopen(SCRIPT_URL, timeout=60) as res:
+        source = res.read()
+    with open(os.path.join(HOME, 'addtotape.py'), 'wb') as f:
+        f.write(source)
     say(f'Auto-import is ready ({owner}). Share a song to "Add to Tape" to try it.')
     return 0
 

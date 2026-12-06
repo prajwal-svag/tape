@@ -337,8 +337,10 @@ function vAdd() {
 
 const TOKEN_URL = 'https://github.com/settings/personal-access-tokens/new?name=Tape%20inbox&description=Lets%20Tape%20import%20songs%20from%20tape-inbox&contents=write';
 const SCRIPT_URL = new URL('addtotape.py', location.href).href;
-const CMD_INSTALL = `pip install -U yt-dlp mutagen && curl -fsSL ${SCRIPT_URL} -o ~/Documents/addtotape.py`;
-const CMD_FOLDER = 'mkdir -p ~/Documents/Music';
+// a-Shell runs one command per line ("&&" and ";" don't work), so each step is its own command.
+const CMD_INSTALL = 'pip install -U yt-dlp mutagen';
+const CMD_FOLDER = `curl -fsSL ${SCRIPT_URL} -o ~/Documents/addtotape.py`;
+const setupCommand = (key) => `python3 -c "import urllib.request as u;exec(u.urlopen('${SCRIPT_URL}').read())" --setup ${key}`;
 const CMD_DL_FULL = 'python3 ~/Documents/addtotape.py ""';
 const CMD_DL_SIMPLE ='yt-dlp -f "ba[ext=m4a]" --no-playlist -o "%(artist,uploader)s - %(title)s.%(ext)s"';
 const code = (c) => `<div class="code"><code>${esc(c)}</code><button class="icon-btn" data-a="copy" data-text="${esc(c)}" aria-label="Copy">${ic('copy')}</button></div>`;
@@ -1148,7 +1150,7 @@ const ACTIONS = {
     saveInboxKey(key);
   },
   'copy-setup': async () => {
-    const cmd = `${CMD_INSTALL} && python3 ~/Documents/addtotape.py --setup ${inbox.token}`;
+    const cmd = setupCommand(inbox.token);
     try { await navigator.clipboard.writeText(cmd); toast('Copied. Paste it in a-Shell and press return.', 3500); }
     catch { toast('Could not copy'); }
   },
