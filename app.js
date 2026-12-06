@@ -1,6 +1,7 @@
 import { db } from './db.js';
 import { readTags } from './meta.js';
-import { inbox, checkInbox, listInbox, fetchSong, removeSong, resetHistory, originalName } from './inbox.js';
+import { inbox, checkInbox, listInbox, fetchSong, removeSong, resetHistory, originalName, uploadLog } from './inbox.js';
+import { dlog, logText } from './debuglog.js';
 
 /* ---------- helpers ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -313,6 +314,7 @@ function vAdd() {
     <h3><span class="step">${ic('check')}</span>Auto-import is on</h3>
     <p class="muted">Downloaded songs appear here by themselves when you open Tape. Tap <b>Connect a-Shell</b> once after saving the key.</p>
     <button class="btn wide" data-a="sync-now">Check for new songs</button>
+    <button class="btn ghost wide" data-a="send-log">Send debug log</button>
     <button class="btn wide" data-a="connect-ashell">Connect a-Shell</button>
     <button class="btn ghost wide" data-a="inbox-off">Turn off auto-import</button>
   </div>` : `<div class="card-box">
@@ -812,6 +814,7 @@ function playList(ids, start = 0, opts = {}) {
 }
 
 async function load(i, autoplay = true, startAt = 0) {
+  dlog('load', { i, of: P.queue.length, autoplay, startAt, pre: P.pre.id === P.queue[i] });
   P.idx = i;
   const id = P.queue[i];
   const s = S.songs.get(id);
@@ -832,7 +835,7 @@ async function load(i, autoplay = true, startAt = 0) {
   audio.src = url;
   if (startAt) audio.addEventListener('loadedmetadata', () => { audio.currentTime = startAt; }, { once: true });
   if (autoplay) {
-    audio.play().catch((e) => console.warn('play() blocked', e));
+    audio.play().catch((e) => { dlog('play() failed', e.name, e.message); console.warn('play() blocked', e); });
     s.lastPlayedAt = Date.now();
     s.playCount = (s.playCount || 0) + 1;
     saveSong(s);
@@ -908,6 +911,7 @@ function setHeldPos(t) {
   saveSession();
 }
 function next(auto = false) {
+  dlog('next', { auto, idx: P.idx, of: P.queue.length, repeat: P.repeat });
   if (!P.queue.length) return;
   let i = P.idx + 1;
   if (i >= P.queue.length) {
@@ -918,6 +922,7 @@ function next(auto = false) {
   load(i, true);
 }
 function prev() {
+  dlog('prev', { idx: P.idx, of: P.queue.length });
   if (!P.queue.length) return;
   const held = !P.loadedId || isSilent();
   if ((held ? restorePos : audio.currentTime) > 3) { if (held) setHeldPos(0); else audio.currentTime = 0; return; }
@@ -962,6 +967,13 @@ function addToQueue(id) {
   saveSession();
 }
 
+// Debug log of what the audio element does.
+['play', 'playing', 'pause', 'ended', 'error', 'stalled', 'waiting', 'emptied', 'loadedmetadata', 'durationchange'].forEach((ev) => {
+  audio.addEventListener(ev, () => dlog('audio', ev, {
+    t: Math.round(audio.currentTime * 10) / 10, d: Math.round((audio.duration || 0) * 10) / 10,
+    src: isSilent() ? 'silence' : audio.src ? 'song' : 'none', loop: audio.loop, idx: P.idx, err: audio.error?.code,
+  }));
+});
 audio.addEventListener('ended', () => {
   if (isSilent()) return;
   if (P.repeat === 'one') { audio.currentTime = 0; audio.play(); return; }
@@ -1035,7 +1047,7 @@ async function setMediaSession(s) {
 }
 if ('mediaSession' in navigator) {
   const ms = navigator.mediaSession;
-  const set = (a, fn) => { try { ms.setActionHandler(a, fn); } catch {} };
+  const set = (a, fn) => { try { ms.setActionHandler(a, (e) => { dlog('lockscreen', a, e?.seekTime ?? e?.seekOffset ?? ''); fn(e); }); } catch {} };
   set('play', () => resume());
   // While paused in the background the lock screen may still show a Pause button; tapping it should play.
   set('pause', () => (isSilent() && audio.loop ? resume() : pauseFromSystem()));
@@ -1209,6 +1221,9 @@ const ACTIONS = {
     location.href = `shortcuts://run-shortcut?name=${encodeURIComponent(SHORTCUT_NAME)}&input=text&text=${encodeURIComponent('tape-setup:' + inbox.token)}`;
   },
   'sync-now': () => syncInbox({ quiet: false }),
+  'send-log': async () => {
+    try { await uploadLog(logText()); toast('Debug log sent'); } catch (e) { toast(`Couldn't send the log (${e.message})`); }
+  },
   'inbox-off': async () => {
     if (await confirmSheet('Turn off auto-import?', 'Tape forgets the GitHub key. Songs already added stay.', 'Turn off')) {
       inbox.token = '';

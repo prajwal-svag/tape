@@ -87,5 +87,17 @@ export async function resetHistory() {
   await post('/git/refs/heads/main', { sha: commit.sha, force: true }, 'PATCH');
 }
 
+// Puts a debug log next to the inbox (logs/), for troubleshooting.
+export async function uploadLog(text) {
+  const o = await owner();
+  const bytes = new TextEncoder().encode(text);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  await gh(`/repos/${o}/${REPO}/contents/logs/debug-${Date.now()}.txt`, {
+    method: 'PUT',
+    body: JSON.stringify({ message: 'Debug log', content: btoa(bin) }),
+  });
+}
+
 // a-Shell adds "<time>__" to the front of each name to keep them unique.
 export const originalName = (name) => name.replace(/^\d+__/, '');
