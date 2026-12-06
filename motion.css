@@ -12,10 +12,9 @@
 /* The song colour is a real colour property, so the player background can melt between songs. */
 @property --song {
   syntax: '<color>';
-  inherits: true;
+  inherits: false;
   initial-value: #3a3a40;
 }
-:root { transition: --song 700ms ease; }
 
 /* ---------- press feedback ---------- */
 .btn, .chip, .card, .tile, .browse-tile, .play-big, .np-play, .import-pill, .step-btn, #tabs button {
@@ -61,19 +60,19 @@ html[data-nav="fade"]::view-transition-old(page) { animation: 140ms ease both fa
 img.art.loaded { animation: fadeIn 260ms ease both; }
 
 /* ---------- mini player ---------- */
-#mini { transition: transform 300ms var(--ease-out); }
+#mini { transition: transform 300ms var(--ease-out), --song 700ms ease; }
 #mini.enter { animation: miniIn 460ms var(--ease-drawer) both; }
 @keyframes miniIn { from { transform: translateY(24px); opacity: 0; } }
 #mini:active { transform: scale(0.985); }
 #mini-bar { transition: transform 260ms linear; }
 
 /* ---------- full-screen player ---------- */
-#now { transition: transform 460ms var(--ease-drawer); }
-#now:not(.open) { transition-duration: 320ms; } /* closing is quicker than opening */
+#now { transition: transform 460ms var(--ease-drawer), --song 700ms ease; }
+#now:not(.open) { transition: transform 320ms var(--ease-drawer), --song 700ms ease; } /* closing is quicker than opening */
 
 /* Cover shrinks a little while paused and springs back when playing, like Apple Music. */
-.np-art .art { transform: scale(0.86); transition: transform 520ms var(--ease-spring), box-shadow 520ms var(--ease-out); box-shadow: 0 10px 30px rgba(0,0,0,.35); }
-#now.playing .np-art .art { transform: none; box-shadow: 0 22px 60px rgba(0,0,0,.55); }
+.np-art .art { transform: scale(0.86); transition: transform 560ms var(--ease-spring); box-shadow: 0 20px 50px rgba(0,0,0,.5); will-change: transform; }
+#now.playing .np-art .art { transform: none; }
 
 /* Opening the player: cover and controls settle in just after the sheet. */
 #now.open .np-art { animation: riseIn 520ms 60ms var(--ease-out) both; }
@@ -130,19 +129,20 @@ body.sheet-open #sheet { transition: transform 460ms var(--ease-drawer); } /* op
 .like-btn.acc { color: var(--acc); }
 
 /* ---------- odometer (sleep timer numbers) ---------- */
-.odo { display: inline-flex; align-items: baseline; justify-content: center; white-space: pre; }
+.step-value { position: relative; }
+.odo { position: relative; display: inline-flex; align-items: baseline; justify-content: center; white-space: pre; }
 .odo-n { display: inline-flex; }
 .odo .slot {
   position: relative; display: inline-block; overflow: hidden;
-  height: 1.2em; line-height: 1.2em; max-width: 1em;
-  transition: max-width 700ms var(--ease-out);
+  height: 1.2em; line-height: 1.2em;
   /* soft top and bottom edges, so digits fade as they glide through */
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 16%, #000 84%, transparent 100%);
           mask-image: linear-gradient(to bottom, transparent 0, #000 16%, #000 84%, transparent 100%);
 }
-.odo .slot.empty { max-width: 0; }
-.odo .d { display: block; text-align: center; will-change: transform, opacity; }
+.odo .slot.leaving { position: absolute; pointer-events: none; }
+.odo .d { display: block; text-align: center; }
 .odo .d.out { position: absolute; inset: 0; }
+.odo-ghost { position: absolute; pointer-events: none; }
 .step-value .big.odo { display: flex; height: auto; line-height: 1.2; overflow: visible; }
 .step-value .big .odo-u { font-size: 17px; font-weight: 600; color: var(--fg2); margin: 0 4px; }
 .step-value .note.odo { display: flex; height: 1.4em; font-variant-numeric: tabular-nums; }

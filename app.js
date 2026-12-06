@@ -116,7 +116,17 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 // Screen changes slide like an iOS navigation stack (push/pop) or cross-fade (tabs). See motion.css.
 function navigate(kind, change) {
   const run = () => { change(); stagger(kind === 'fade'); };
-  if (!document.startViewTransition || document.visibilityState === 'hidden') return run();
+  if (document.visibilityState === 'hidden' || reduceMotion.matches) return run();
+  // Very tall pages: a snapshot of the whole page is heavy on a phone, so just slide the new page in.
+  const tall = document.documentElement.scrollHeight > innerHeight * 3;
+  if (!document.startViewTransition || tall) {
+    run();
+    if (kind !== 'fade') {
+      const from = kind === 'push' ? 'translateX(28%)' : 'translateX(-12%)';
+      $('#view').animate([{ transform: from, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 380, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' });
+    }
+    return;
+  }
   document.documentElement.dataset.nav = kind;
   const t = document.startViewTransition(run);
   t.finished.finally(() => { delete document.documentElement.dataset.nav; });
@@ -1207,68 +1217,105 @@ const sleepNote = (mode, v) => (mode === 'songs'
   : [['Stops at ', 't'], [clockIn(v), 'n']]);
 
 /* ---------- odometer ---------- */
-// Each character sits in its own slot; only the characters that change glide out and in
-// (up when the value grows, down when it shrinks), with a slight left-to-right delay.
-const ODO_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
-const odoSlot = (ch) => `<span class="slot${ch === ' ' ? ' empty' : ''}"><span class="d">${ch === ' ' ? '' : esc(ch)}</span></span>`;
+// Each character has its own slot. Only characters that change roll (up when the value grows, down when
+// it shrinks). When the number gains or loses a digit, the leaving digit is lifted out of the layout and
+// rolls away in place, while everything else slides to its new spot (FLIP: measure before and after,
+// animate the difference with a transform), so nothing drifts or jumps.
+// Gentle ease-out (easeOutQuad): moves the moment you tap, glides for ~0.45 s, then settles softly.
+// (A sharper curve finished 98% of the move in the first 300 ms and felt instant; ease-in-out felt laggy.)
+const ODO_MS = 900;
+const ODO_STAGGER = 100;
+const ODO_EASE = 'cubic-bezier(0.5, 1, 0.89, 1)';
+const odoSlot = (ch) => `<span class="slot"><span class="d">${esc(ch)}</span></span>`;
 const odoPart = ([text, kind]) => (kind === 'n'
   ? `<span class="odo-n">${[...text].map(odoSlot).join('')}</span>`
   : kind === 'u' ? `<small class="odo-u">${esc(text)}</small>` : `<span class="odo-t">${esc(text)}</span>`);
 const odoHTML = (parts) => parts.map(odoPart).join('');
-const odoKey = (parts) => parts.map((p) => p[1] + (p[1] === 'n' ? '' : p[0])).join('|');
 
 function setOdo(el, parts, dir) {
+  dir = dir || 1;
   const prev = el._parts;
   el._parts = parts;
-  // Different layout (e.g. "55 min" -> "1 h"): the whole value rolls as one.
-  if (!prev || odoKey(prev) !== odoKey(parts.map((p) => (p[1] === 'n' ? p : [p[0], p[1]]))) || prev.length !== parts.length
-      || prev.some((p, i) => p[1] !== parts[i][1] || (p[1] !== 'n' && p[0] !== parts[i][0]))) {
-    el.innerHTML = odoHTML(parts);
-    if (prev && dir && !reduceMotion.matches) {
-      el.animate([
-        { transform: `translateY(${dir * 60}%)`, opacity: 0, filter: 'blur(4px)' },
-        { transform: `translateY(${-dir * 6}%)`, opacity: 1, filter: 'blur(0)', offset: 0.72 },
-        { transform: 'none', opacity: 1, filter: 'blur(0)' },
-      ], { duration: 820, easing: 'cubic-bezier(0.33, 0, 0.2, 1)' });
-    }
-    return;
-  }
+  const sameShape = prev && prev.length === parts.length
+    && prev.every((p, i) => p[1] === parts[i][1] && (p[1] === 'n' || p[0] === parts[i][0]));
+  if (!sameShape || reduceMotion.matches) return swapWhole(el, parts, prev ? dir : 0);
+
+  const pieces = () => [...el.querySelectorAll('.slot:not(.leaving), .odo-u, .odo-t')];
+  const before = new Map(pieces().map((n) => [n, n.getBoundingClientRect().left]));
   let order = 0;
   parts.forEach(([text, kind], i) => {
     if (kind !== 'n') return;
     const node = el.children[i];
     const old = prev[i][0];
-    const n = Math.max(old.length, text.length);
-    const A = old.padStart(n, ' ');
-    const B = text.padStart(n, ' ');
-    while (node.children.length < n) node.insertAdjacentHTML('afterbegin', odoSlot(' '));
-    [...node.children].forEach((slot, k) => {
-      if (A[k] !== B[k]) rollSlot(slot, B[k], dir || 1, (order++) * 110);
+    const diff = text.length - old.length;
+    const live = [...node.children].filter((sl) => !sl.classList.contains('leaving'));
+    if (diff < 0) live.slice(0, -diff).forEach((sl) => leaveSlot(el, sl, dir, (order++) * ODO_STAGGER));
+    for (let k = 0; k < diff; k++) node.insertAdjacentHTML('afterbegin', '<span class="slot"><span class="d"></span></span>');
+    const slots = [...node.children].filter((sl) => !sl.classList.contains('leaving'));
+    slots.forEach((slot, k) => {
+      const was = old[k - diff]; // compare right-aligned (ones under ones)
+      if (was !== text[k]) rollSlot(slot, text[k], dir, (order++) * ODO_STAGGER);
     });
   });
+  // Slide everything that moved from where it was to where it is now.
+  pieces().forEach((n) => {
+    const x0 = before.get(n);
+    if (x0 == null) return;
+    const dx = x0 - n.getBoundingClientRect().left;
+    if (Math.abs(dx) > 0.5) n.animate([{ transform: `translateX(${dx}px)` }, { transform: 'translateX(0)' }], { duration: ODO_MS, easing: ODO_EASE });
+  });
 }
+
+// Lift a slot out of the layout (so the rest can close the gap smoothly) and roll its digit away.
+function leaveSlot(el, slot, dir, delay) {
+  const box = el.getBoundingClientRect();
+  const r = slot.getBoundingClientRect();
+  slot.classList.add('leaving');
+  slot.style.left = `${r.left - box.left}px`;
+  slot.style.top = `${r.top - box.top}px`;
+  const d = slot.lastElementChild;
+  d.animate([{ transform: 'none', opacity: 1, filter: 'blur(0)' }, { transform: `translateY(${-dir * 100}%)`, opacity: 0, filter: 'blur(2px)' }],
+    { duration: ODO_MS * 0.7, delay, easing: ODO_EASE, fill: 'forwards' });
+  setTimeout(() => slot.remove(), delay + ODO_MS);
+}
+
 function rollSlot(slot, ch, dir, delay) {
   while (slot.children.length > 1) slot.firstElementChild.remove(); // fast taps: drop the half-finished digit
   const out = slot.firstElementChild;
   const inn = document.createElement('span');
   inn.className = 'd';
-  inn.textContent = ch === ' ' ? '' : ch;
+  inn.textContent = ch;
   slot.appendChild(inn);
-  slot.classList.toggle('empty', ch === ' ');
   if (reduceMotion.matches) { out.remove(); return; }
   out.classList.add('out');
-  // Old digit leaves (0.65 s); new digit glides in, overshoots a touch and settles (0.85 s), like a counter wheel.
-  out.animate([
-    { transform: 'none', opacity: 1, filter: 'blur(0)' },
-    { transform: `translateY(${-dir * 100}%)`, opacity: 0, filter: 'blur(3px)' },
-  ], { duration: 650, delay, easing: ODO_EASE, fill: 'forwards' }).onfinish = () => out.remove();
-  setTimeout(() => out.remove(), delay + 1000); // backup, in case the animation is paused (e.g. app in background)
+  out.animate([{ transform: 'none', opacity: 1, filter: 'blur(0)' }, { transform: `translateY(${-dir * 100}%)`, opacity: 0, filter: 'blur(2px)' }],
+    { duration: ODO_MS * 0.7, delay, easing: ODO_EASE, fill: 'forwards' }).onfinish = () => out.remove();
+  setTimeout(() => out.remove(), delay + ODO_MS + 200); // backup if the animation is paused (app in background)
   inn.animate([
-    { transform: `translateY(${dir * 100}%)`, opacity: 0, filter: 'blur(3px)' },
-    { transform: `translateY(${-dir * 9}%)`, opacity: 1, filter: 'blur(0)', offset: 0.7 },
+    { transform: `translateY(${dir * 100}%)`, opacity: 0, filter: 'blur(2px)' },
+    { transform: `translateY(${-dir * 5}%)`, opacity: 1, filter: 'blur(0)', offset: 0.72 },
     { transform: 'none', opacity: 1, filter: 'blur(0)' },
-  ], { duration: 850, delay, easing: 'cubic-bezier(0.33, 0, 0.2, 1)', fill: 'backwards' });
+  ], { duration: ODO_MS, delay, easing: ODO_EASE, fill: 'backwards' });
 }
+
+// The layout changed (e.g. "55 min" -> "1 h"): the old value rolls away as a whole while the new one rolls in.
+function swapWhole(el, parts, dir) {
+  if (!dir || reduceMotion.matches || !el.isConnected) { el.innerHTML = odoHTML(parts); return; }
+  const ghost = el.cloneNode(true);
+  ghost.classList.add('odo-ghost');
+  Object.assign(ghost.style, { left: `${el.offsetLeft}px`, top: `${el.offsetTop}px`, width: `${el.offsetWidth}px` });
+  el.parentElement.appendChild(ghost);
+  ghost.animate([{ transform: 'none', opacity: 1 }, { transform: `translateY(${-dir * 55}%)`, opacity: 0, filter: 'blur(3px)' }],
+    { duration: ODO_MS * 0.6, easing: ODO_EASE, fill: 'forwards' });
+  setTimeout(() => ghost.remove(), ODO_MS);
+  el.innerHTML = odoHTML(parts);
+  el.animate([
+    { transform: `translateY(${dir * 55}%)`, opacity: 0, filter: 'blur(3px)' },
+    { transform: `translateY(${-dir * 4}%)`, opacity: 1, filter: 'blur(0)', offset: 0.72 },
+    { transform: 'none', opacity: 1, filter: 'blur(0)' },
+  ], { duration: ODO_MS, easing: ODO_EASE });
+}
+
 const sleepStatus = () => (sleep.songs ? (sleep.songs === 1 ? 'Stops when this song ends' : `Stops after ${sleep.songs} songs`) : `Stops in ${sleepLabel()}`);
 
 // One sheet, two sides (like the Clock app's timer). The DOM is built once and only updated,
@@ -1379,7 +1426,8 @@ function updateNowUI() {
   $('#np-t').textContent = s.title;
   $('#np-s').textContent = s.artist;
   $('#np-ctx').textContent = P.ctx.label || 'Your library';
-  document.documentElement.style.setProperty('--song', s.color || '#3a3a40');
+  // Only the player and mini player use the song colour; setting it on <html> would restyle every element each frame.
+  for (const el of [$('#now'), mini]) el.style.setProperty('--song', s.color || '#3a3a40');
   $$('.like-btn').forEach((b) => { b.innerHTML = ic(s.liked ? 'heartF' : 'heart'); b.classList.toggle('acc', s.liked); });
   $$('.row').forEach((r) => r.classList.toggle('playing', r.dataset.id === s.id));
   if (changed) songChangeMotion(dir);
