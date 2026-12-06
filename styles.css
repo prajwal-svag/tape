@@ -297,3 +297,5 @@ body.sheet-open #sheet-bd { opacity: 1; pointer-events: auto; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: .01ms !important; }
 }
+.sleep-sub { margin: 10px 8px 8px; font-size: 13px; color: var(--fg2); font-weight: 600; }
+.sleep-chips { flex-wrap: wrap; padding: 0 8px; margin-bottom: 8px; }

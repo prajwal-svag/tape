@@ -408,7 +408,7 @@ const sheetHead = (s) => `<div class="sheet-head">${coverImg(s.id, 'sm')}<span c
 
 function promptSheet(title, value = '', ok = 'Save') {
   return new Promise((resolve) => {
-    openSheet(`<form class="form" data-form><h3>${esc(title)}</h3><input name="v" value="${esc(value)}" autocomplete="off" required><div class="form-actions"><button type="button" class="btn" data-s="cancel">Cancel</button><button class="btn pri">${esc(ok)}</button></div></form>`, (act) => { if (act === 'cancel') { resolve(null); closeSheet(); } });
+    openSheet(`<form class="form" data-form><h3>${esc(title)}</h3><input name="v" value="${esc(value)}" ${/^\d+$/.test(value) ? 'inputmode="numeric" pattern="[0-9]*"' : ''} autocomplete="off" required><div class="form-actions"><button type="button" class="btn" data-s="cancel">Cancel</button><button class="btn pri">${esc(ok)}</button></div></form>`, (act) => { if (act === 'cancel') { resolve(null); closeSheet(); } });
     const form = $('#sheet form');
     form.onsubmit = (e) => { e.preventDefault(); const v = form.v.value.trim(); closeSheet(); resolve(v || null); };
     const input = form.v;
@@ -991,7 +991,7 @@ function addToQueue(id) {
 });
 audio.addEventListener('ended', () => {
   if (isSilent()) return;
-  if (sleep.endOfSong) { sleepNow(); return; }
+  if (sleepAfterSong()) return;
   if (P.repeat === 'one') { audio.currentTime = 0; audio.play(); return; }
   next(true);
 });
@@ -1105,44 +1105,103 @@ function restoreSession() {
 }
 
 /* ---------- sleep timer ---------- */
-const sleep = { at: 0, endOfSong: false, timer: 0 };
-function setSleep(minutes, endOfSong = false) {
+// Stop after some minutes, or after a number of songs (counting the one playing now).
+const sleep = { at: 0, songs: 0, timer: 0 };
+const sleepOn = () => !!(sleep.at || sleep.songs);
+function setSleep(minutes, songs = 0) {
   clearTimeout(sleep.timer);
-  sleep.endOfSong = endOfSong;
+  sleep.songs = songs;
   sleep.at = minutes ? Date.now() + minutes * 60000 : 0;
   if (minutes) sleep.timer = setTimeout(checkSleep, minutes * 60000 + 200);
-  dlog('sleep timer', { minutes, endOfSong });
+  dlog('sleep timer', { minutes, songs });
   updateSleepUI();
 }
 // Also checked on every playback tick, in case the phone delays the timeout in the background.
 function checkSleep() {
   if (sleep.at && Date.now() >= sleep.at) sleepNow();
 }
+// Called when a song finishes. Returns true if the timer stopped the music.
+function sleepAfterSong() {
+  if (!sleep.songs) return false;
+  sleep.songs -= 1;
+  if (sleep.songs > 0) { updateSleepUI(); return false; }
+  sleepNow();
+  return true;
+}
 function sleepNow() {
   setSleep(0);
   if (!audio.paused && !isSilent()) audio.pause();
   toast('Sleep timer: music stopped', 3000);
 }
+// Any number of minutes, or an exact clock time (tomorrow if that time has passed today).
+function customTimeSheet() {
+  const later = new Date(Date.now() + 30 * 60000);
+  const hhmm = `${String(later.getHours()).padStart(2, '0')}:${String(later.getMinutes()).padStart(2, '0')}`;
+  openSheet(`<form class="form"><h3>Stop the music…</h3>
+    <label>At this time<input name="at" type="time" value="${hhmm}"></label>
+    <label>Or after this many minutes<input name="mins" type="number" inputmode="numeric" min="1" max="720" placeholder="e.g. 20"></label>
+    <div class="form-actions"><button type="button" class="btn" data-s="cancel">Cancel</button><button class="btn pri">Set timer</button></div></form>`, () => closeSheet());
+  const f = $('#sheet form');
+  f.onsubmit = (e) => {
+    e.preventDefault();
+    const mins = parseInt(f.elements.mins.value, 10);
+    let minutes;
+    if (mins > 0) minutes = mins;
+    else if (f.elements.at.value) {
+      const [h, m] = f.elements.at.value.split(':').map(Number);
+      const at = new Date();
+      at.setHours(h, m, 0, 0);
+      if (at <= new Date()) at.setDate(at.getDate() + 1);
+      minutes = (at - Date.now()) / 60000;
+    }
+    if (!minutes) return toast('Pick a time or type minutes');
+    closeSheet();
+    setSleep(minutes);
+    const at = new Date(sleep.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    toast(`Music will stop at ${at}`);
+  };
+}
 function sleepLabel() {
-  if (sleep.endOfSong) return 'End of song';
+  if (sleep.songs === 1) return 'End of song';
+  if (sleep.songs > 1) return `${sleep.songs} songs`;
   if (!sleep.at) return '';
-  return `${Math.max(1, Math.ceil((sleep.at - Date.now()) / 60000))} min`;
+  const left = Math.max(1, Math.ceil((sleep.at - Date.now()) / 60000));
+  return left < 60 ? `${left} min` : `${Math.floor(left / 60)}h ${left % 60}m`;
 }
 function updateSleepUI() {
   const b = $('#btn-sleep');
   b.innerHTML = ic('moon') + (sleepLabel() ? `<span>${sleepLabel()}</span>` : '');
-  b.classList.toggle('on', !!(sleep.at || sleep.endOfSong));
+  b.classList.toggle('on', sleepOn());
 }
 function sleepSheet() {
-  const on = sleep.at || sleep.endOfSong;
-  const choices = [[15, '15 minutes'], [30, '30 minutes'], [45, '45 minutes'], [60, '1 hour'], ['end', 'End of this song']];
-  openSheet(`<h3 class="sheet-title">${on ? `Sleep timer: ${sleepLabel()}${sleep.endOfSong ? '' : ' left'}` : 'Stop playing after…'}</h3>
-    ${choices.map(([v, label]) => opt(String(v), 'moon', label)).join('')}
-    ${on ? opt('off', 'x', 'Turn off timer', 'danger') : ''}`, (v) => {
+  const times = [[15, '15 minutes'], [30, '30 minutes'], [45, '45 minutes'], [60, '1 hour']];
+  const more = [1, 2, 3, 5, 7];
+  const title = !sleepOn() ? 'Stop playing after…'
+    : sleep.songs > 1 ? `Stops after ${sleep.songs} more songs` : sleep.songs ? 'Stops at the end of this song' : `Stops in ${sleepLabel()}`;
+  openSheet(`<h3 class="sheet-title">${title}</h3>
+    ${times.map(([m, label]) => opt('min', 'moon', label, '', `data-n="${m}"`)).join('')}
+    ${opt('pick-time', 'edit', 'Custom time…')}
+    ${opt('songs', 'music', 'End of this song', '', 'data-n="1"')}
+    <p class="sub-h sleep-sub">This song and…</p>
+    <div class="chips sleep-chips">
+      ${more.map((n) => `<button class="chip" data-s="songs" data-n="${n + 1}">+${n} more</button>`).join('')}
+      <button class="chip" data-s="custom">Other…</button>
+    </div>
+    ${sleepOn() ? opt('off', 'x', 'Turn off timer', 'danger') : ''}`, async (act, d) => {
+    if (act === 'pick-time') return customTimeSheet();
+    if (act === 'custom') {
+      const v = await promptSheet('How many more songs after this one?', '4', 'Set');
+      const n = parseInt(v, 10);
+      if (!(n > 0)) return toast('Type a number, like 4');
+      setSleep(0, n + 1);
+      return toast(`Music will stop after this song and ${plural(n, 'more song')}`);
+    }
     closeSheet();
-    if (v === 'off') { setSleep(0); toast('Sleep timer off'); return; }
-    if (v === 'end') setSleep(0, true); else setSleep(+v);
-    toast(`Music will stop ${v === 'end' ? 'at the end of this song' : `in ${sleepLabel()}`}`);
+    if (act === 'off') { setSleep(0); return toast('Sleep timer off'); }
+    if (act === 'min') { setSleep(+d.n); return toast(`Music will stop in ${sleepLabel()}`); }
+    const n = +d.n;
+    setSleep(0, n);
+    toast(n === 1 ? 'Music will stop at the end of this song' : `Music will stop after this song and ${plural(n - 1, 'more song')}`);
   });
 }
 
