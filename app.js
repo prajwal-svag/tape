@@ -1196,12 +1196,70 @@ const sleepPick = { mode: 'time', minutes: 30, songs: 3 };
 const SLEEP_PRESETS = { time: [15, 30, 45, 60, 90], songs: [1, 2, 3, 5, 10] };
 const presetLabel = (mode, n) => (mode === 'songs' ? String(n) : n < 60 ? `${n} min` : `${Math.floor(n / 60)} h${n % 60 ? ` ${n % 60}` : ''}`);
 const clockIn = (min) => new Date(Date.now() + min * 60000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+// Odometer text: a list of [text, kind] parts. kind 'n' = rolling characters, 'u' = small unit, 't' = plain text.
 function sleepBig(mode, v) {
-  if (mode === 'songs') return `${v}<small>${v === 1 ? 'song' : 'songs'}</small>`;
-  if (v < 60) return `${v}<small>min</small>`;
-  return `${Math.floor(v / 60)}<small>h</small>${v % 60 ? ` ${v % 60}<small>min</small>` : ''}`;
+  if (mode === 'songs') return [[String(v), 'n'], [v === 1 ? 'song' : 'songs', 'u']];
+  if (v < 60) return [[String(v), 'n'], ['min', 'u']];
+  return v % 60 ? [[String(Math.floor(v / 60)), 'n'], ['h', 'u'], [String(v % 60), 'n'], ['min', 'u']] : [[String(v / 60), 'n'], ['h', 'u']];
 }
-const sleepNote = (mode, v) => (mode === 'songs' ? (v === 1 ? 'Stops when this song ends' : `This song and ${v - 1} more`) : `Stops at ${clockIn(v)}`);
+const sleepNote = (mode, v) => (mode === 'songs'
+  ? (v === 1 ? [['Stops when this song ends', 't']] : [['This song and ', 't'], [String(v - 1), 'n'], [' more', 't']])
+  : [['Stops at ', 't'], [clockIn(v), 'n']]);
+
+/* ---------- odometer ---------- */
+// Each character sits in its own slot; only the characters that change glide out and in
+// (up when the value grows, down when it shrinks), with a slight left-to-right delay.
+const ODO_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
+const odoSlot = (ch) => `<span class="slot${ch === ' ' ? ' empty' : ''}"><span class="d">${ch === ' ' ? '' : esc(ch)}</span></span>`;
+const odoPart = ([text, kind]) => (kind === 'n'
+  ? `<span class="odo-n">${[...text].map(odoSlot).join('')}</span>`
+  : kind === 'u' ? `<small class="odo-u">${esc(text)}</small>` : `<span class="odo-t">${esc(text)}</span>`);
+const odoHTML = (parts) => parts.map(odoPart).join('');
+const odoKey = (parts) => parts.map((p) => p[1] + (p[1] === 'n' ? '' : p[0])).join('|');
+
+function setOdo(el, parts, dir) {
+  const prev = el._parts;
+  el._parts = parts;
+  // Different layout (e.g. "55 min" -> "1 h"): the whole value rolls as one.
+  if (!prev || odoKey(prev) !== odoKey(parts.map((p) => (p[1] === 'n' ? p : [p[0], p[1]]))) || prev.length !== parts.length
+      || prev.some((p, i) => p[1] !== parts[i][1] || (p[1] !== 'n' && p[0] !== parts[i][0]))) {
+    el.innerHTML = odoHTML(parts);
+    if (prev && dir && !reduceMotion.matches) {
+      el.animate([{ transform: `translateY(${dir * 45}%)`, opacity: 0, filter: 'blur(3px)' }, { transform: 'none', opacity: 1, filter: 'blur(0)' }],
+        { duration: 480, easing: ODO_EASE });
+    }
+    return;
+  }
+  let order = 0;
+  parts.forEach(([text, kind], i) => {
+    if (kind !== 'n') return;
+    const node = el.children[i];
+    const old = prev[i][0];
+    const n = Math.max(old.length, text.length);
+    const A = old.padStart(n, ' ');
+    const B = text.padStart(n, ' ');
+    while (node.children.length < n) node.insertAdjacentHTML('afterbegin', odoSlot(' '));
+    [...node.children].forEach((slot, k) => {
+      if (A[k] !== B[k]) rollSlot(slot, B[k], dir || 1, (order++) * 45);
+    });
+  });
+}
+function rollSlot(slot, ch, dir, delay) {
+  while (slot.children.length > 1) slot.firstElementChild.remove(); // fast taps: drop the half-finished digit
+  const out = slot.firstElementChild;
+  const inn = document.createElement('span');
+  inn.className = 'd';
+  inn.textContent = ch === ' ' ? '' : ch;
+  slot.appendChild(inn);
+  slot.classList.toggle('empty', ch === ' ');
+  if (reduceMotion.matches) { out.remove(); return; }
+  out.classList.add('out');
+  const timing = { duration: 520, delay, easing: ODO_EASE, fill: 'backwards' };
+  out.animate([{ transform: 'none', opacity: 1, filter: 'blur(0)' }, { transform: `translateY(${-dir * 100}%)`, opacity: 0, filter: 'blur(2px)' }],
+    { ...timing, fill: 'forwards' }).onfinish = () => out.remove();
+  setTimeout(() => out.remove(), delay + 700); // backup, in case the animation is paused (e.g. app in background)
+  inn.animate([{ transform: `translateY(${dir * 100}%)`, opacity: 0, filter: 'blur(2px)' }, { transform: 'none', opacity: 1, filter: 'blur(0)' }], timing);
+}
 const sleepStatus = () => (sleep.songs ? (sleep.songs === 1 ? 'Stops when this song ends' : `Stops after ${sleep.songs} songs`) : `Stops in ${sleepLabel()}`);
 
 // One sheet, two sides (like the Clock app's timer). The DOM is built once and only updated,
@@ -1212,7 +1270,7 @@ function sleepSheet() {
     return `<section class="pane${sleepPick.mode === mode ? ' on' : ''}" data-pane="${mode}">
       <div class="stepper">
         <button class="step-btn" data-s="step" data-d="-1" aria-label="Less">${ic('minus')}</button>
-        <div class="step-value"><div class="big"><span class="num">${sleepBig(mode, v)}</span></div><div class="muted note">${sleepNote(mode, v)}</div></div>
+        <div class="step-value"><div class="big odo">${odoHTML(sleepBig(mode, v))}</div><div class="muted note odo">${odoHTML(sleepNote(mode, v))}</div></div>
         <button class="step-btn" data-s="step" data-d="1" aria-label="More">${ic('plus')}</button>
       </div>
       <div class="presets">${SLEEP_PRESETS[mode].map((n) => `<button class="chip${n === v ? ' on' : ''}" data-s="set" data-n="${n}">${presetLabel(mode, n)}</button>`).join('')}</div>
@@ -1235,10 +1293,8 @@ function sleepSheet() {
     const show = (dir = 0) => {
       const p = root.querySelector(`[data-pane="${mode}"]`);
       const v = sleepPick[key];
-      const num = p.querySelector('.num');
-      num.innerHTML = sleepBig(mode, v);
-      if (dir) { num.classList.remove('roll-up', 'roll-down'); void num.offsetWidth; num.classList.add(dir > 0 ? 'roll-up' : 'roll-down'); }
-      p.querySelector('.note').textContent = sleepNote(mode, v);
+      setOdo(p.querySelector('.big'), sleepBig(mode, v), dir);
+      setOdo(p.querySelector('.note'), sleepNote(mode, v), dir);
       p.querySelectorAll('.presets .chip').forEach((c) => c.classList.toggle('on', +c.dataset.n === v));
     };
     if (act === 'mode') {
@@ -1279,6 +1335,13 @@ function sleepSheet() {
       setSleep(minutes);
       toast(`Music will stop at ${new Date(sleep.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`);
     }
+  });
+  // The odometers remember what they show, so the first change already glides.
+  $$('#sheet .pane').forEach((p) => {
+    const m = p.dataset.pane;
+    const v = sleepPick[m === 'time' ? 'minutes' : 'songs'];
+    p.querySelector('.big')._parts = sleepBig(m, v);
+    p.querySelector('.note')._parts = sleepNote(m, v);
   });
 }
 

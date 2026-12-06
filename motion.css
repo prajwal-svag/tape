@@ -128,3 +128,21 @@ body.sheet-open #sheet { transition: transform 460ms var(--ease-drawer); } /* op
 
 /* Liked heart keeps the accent colour (icon buttons are white by default). */
 .like-btn.acc { color: var(--acc); }
+
+/* ---------- odometer (sleep timer numbers) ---------- */
+.odo { display: inline-flex; align-items: baseline; justify-content: center; white-space: pre; }
+.odo-n { display: inline-flex; }
+.odo .slot {
+  position: relative; display: inline-block; overflow: hidden;
+  height: 1.2em; line-height: 1.2em; max-width: 1em;
+  transition: max-width 420ms var(--ease-out);
+  /* soft top and bottom edges, so digits fade as they glide through */
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 16%, #000 84%, transparent 100%);
+          mask-image: linear-gradient(to bottom, transparent 0, #000 16%, #000 84%, transparent 100%);
+}
+.odo .slot.empty { max-width: 0; }
+.odo .d { display: block; text-align: center; will-change: transform, opacity; }
+.odo .d.out { position: absolute; inset: 0; }
+.step-value .big.odo { display: flex; height: auto; line-height: 1.2; overflow: visible; }
+.step-value .big .odo-u { font-size: 17px; font-weight: 600; color: var(--fg2); margin: 0 4px; }
+.step-value .note.odo { display: flex; height: 1.4em; font-variant-numeric: tabular-nums; }
