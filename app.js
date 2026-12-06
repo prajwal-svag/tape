@@ -315,8 +315,8 @@ function vAdd() {
 
 const CMD_INSTALL = 'pip install -U yt-dlp mutagen';
 const CMD_FOLDER = 'mkdir -p ~/Documents/Music';
-const CMD_DL = 'yt-dlp -f "ba[ext=m4a]/ba" -x --audio-format m4a --no-playlist --embed-metadata --embed-thumbnail --convert-thumbnails jpg -o "%(artist,uploader)s - %(title)s.%(ext)s"';
-const CMD_DL_SIMPLE = 'yt-dlp -f "ba[ext=m4a]" --no-playlist -o "%(artist,uploader)s - %(title)s.%(ext)s"';
+const CMD_DL_FULL = 'yt-dlp -P ~/Documents/Music -f "ba[ext=m4a]/ba" -x --audio-format m4a --no-playlist --embed-metadata --embed-thumbnail --convert-thumbnails jpg -o "%(artist,uploader)s - %(title)s.%(ext)s" ""';
+const CMD_DL_SIMPLE ='yt-dlp -f "ba[ext=m4a]" --no-playlist -o "%(artist,uploader)s - %(title)s.%(ext)s"';
 const code = (c) => `<div class="code"><code>${esc(c)}</code><button class="icon-btn" data-a="copy" data-text="${esc(c)}" aria-label="Copy">${ic('copy')}</button></div>`;
 
 function vGuide() {
@@ -329,11 +329,10 @@ function vGuide() {
     <li><h3>Make the Shortcut</h3>
       <p>Open <b>Shortcuts</b> → <b>+</b>. Name it <b>${SHORTCUT_NAME}</b> (exact name, so the Download button here can find it).</p>
       <p>Tap the <b>ⓘ</b> → turn on <b>Show in Share Sheet</b>. At the top set it to receive <b>URLs</b> and <b>Text</b>; if there's no input, <b>Get Clipboard</b>.</p>
-      <p>Add the action <b>Get URLs from Input</b>, then a-Shell's <b>Execute Command</b> action. If it offers to run in the app rather than the extension, choose the app (the downloader needs the memory). Put these two lines in the command box:</p>
-      ${code('cd ~/Documents/Music')}
-      ${code(CMD_DL)}
-      <p>At the end of the second line add a space, then insert the <b>URLs</b> variable, wrapped in quotes: <code class="inline">"URLs"</code>.</p></li>
-    <li><h3>Try it</h3><p>In YouTube Music, open a song → <b>Share</b> → <b>${SHORTCUT_NAME}</b>. a-Shell opens and downloads it. Then come back here → <b>Add music → Import songs</b>.</p></li>
+      <p>Add a-Shell's <b>Execute Long Command</b> action (it runs in the app, which the downloader needs). <b>Copy</b> this command and <b>paste</b> it into the command box. Don't type it: iOS turns the quotes and <code class="inline">--</code> into curly quotes and dashes, which breaks it.</p>
+      ${code(CMD_DL_FULL)}
+      <p>Right before the last quote, insert the <b>Shortcut Input</b> variable, so the end reads <code class="inline">"Shortcut Input"</code>.</p></li>
+    <li><h3>Try it</h3><p>In YouTube Music, open a song → <b>Share</b> → <b>${SHORTCUT_NAME}</b>, or paste a link in <b>Add music</b> and tap Download. When it finishes, iOS may ask to let the shortcut output text: either answer is fine. Then come back here → <b>Add music → Import songs</b>.</p></li>
   </ol>
   <div class="card-box">
     <h3>If something fails</h3>
