@@ -111,7 +111,8 @@ def main():
     if len(sys.argv) > 2 and sys.argv[1] == '--setup':
         return setup(sys.argv[2].strip())
     # Tape's "Connect a-Shell" button runs the Shortcut with "tape-setup:<key>".
-    m = re.search(r'tape-setup:(\S+)', text)
+    # (Also accepts the older copied setup command, which contains "--setup <key>".)
+    m = re.search(r'(?:tape-setup:|--setup\s+)((?:github_pat_|ghp_)\w+)', text)
     if m:
         return setup(m.group(1))
     link = find_link(text)
