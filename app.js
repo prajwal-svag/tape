@@ -171,7 +171,8 @@ function vHome() {
       <h2>Your library is empty</h2>
       <p>Save songs from YouTube once and they live here: offline, on the lock screen, in your playlists.</p>
       <button class="btn pri" data-a="go" data-v="add">${ic('plus')}Add music</button>
-      <button class="btn" data-a="go" data-v="guide">First-time setup</button>
+      <button class="btn" data-a="import">${ic('files')}Import downloaded songs</button>
+      <button class="btn ghost" data-a="go" data-v="guide">First-time setup</button>
     </div>`;
   }
   const h = new Date().getHours();
@@ -186,7 +187,9 @@ function vHome() {
   const recent = songs.filter((s) => s.lastPlayedAt).sort((a, b) => b.lastPlayedAt - a.lastPlayedAt).slice(0, 12);
   const added = newestFirst(songs.slice()).slice(0, 12);
   const artists = artistList().slice(0, 12);
-  return `<header class="top"><h1>${greet}</h1><button class="icon-btn" data-a="go" data-v="add" aria-label="Add music">${ic('plus')}</button></header>
+  return `<header class="top"><h1>${greet}</h1><div class="top-actions">
+      <button class="import-pill" data-a="import" aria-label="Import downloaded songs">${ic('files')}Import</button>
+      <button class="icon-btn" data-a="go" data-v="add" aria-label="Add music">${ic('plus')}</button></div></header>
     <div class="tiles">${tiles.join('')}</div>
     ${recent.length ? shelf('Recently played', cards(recent, 'recent', { key: 'recent', label: 'Recently played' })) : ''}
     ${shelf('Recently added', cards(added, 'added', { key: 'added', label: 'Recently added' }))}

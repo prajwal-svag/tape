@@ -48,7 +48,10 @@ body.has-mini #view { padding-bottom: calc(var(--tab-h) + var(--mini-h) + var(--
 
 .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; margin-bottom: 16px; }
 .top h1 { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; }
-.top-actions { display: flex; gap: 4px; }
+.top-actions { display: flex; gap: 4px; align-items: center; }
+.import-pill { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border-radius: 999px; background: var(--acc); color: var(--acc-ink); font-size: 14px; font-weight: 600; transition: transform .12s; }
+.import-pill:active { transform: scale(.95); }
+.import-pill .ic { width: 18px; height: 18px; }
 .backbar { margin: -4px 0 4px -10px; }
 
 .icon-btn { display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: var(--fg); transition: transform .12s, opacity .12s; }
