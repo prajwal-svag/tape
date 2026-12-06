@@ -297,5 +297,23 @@ body.sheet-open #sheet-bd { opacity: 1; pointer-events: auto; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: .01ms !important; }
 }
-.sleep-sub { margin: 10px 8px 8px; font-size: 13px; color: var(--fg2); font-weight: 600; }
-.sleep-chips { flex-wrap: wrap; padding: 0 8px; margin-bottom: 8px; }
+
+/* sleep timer sheet */
+.sleep-status { display: flex; align-items: center; gap: 10px; margin: 0 8px 12px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--acc) 16%, transparent); color: var(--acc); font-weight: 600; font-size: 14px; }
+.sleep-status span { flex: 1; }
+.sleep-status .btn { height: 32px; padding: 0 14px; background: var(--bg3); color: var(--fg); }
+.seg { display: flex; margin: 0 8px 18px; padding: 3px; border-radius: 10px; background: var(--bg3); }
+.seg button { flex: 1; height: 34px; border-radius: 8px; font-size: 14px; font-weight: 600; color: var(--fg2); text-align: center; transition: background .15s, color .15s; }
+.seg button.on { background: #3a3a40; color: var(--fg); box-shadow: 0 1px 3px rgba(0,0,0,.3); }
+.stepper { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 8px 18px; }
+.step-btn { width: 52px; height: 52px; border-radius: 50%; background: var(--bg3); display: grid; place-items: center; flex: none; transition: transform .12s; }
+.step-btn:active { transform: scale(.92); }
+.step-value { flex: 1; text-align: center; }
+.step-value .big { font-size: 44px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.step-value .big small { font-size: 17px; font-weight: 600; color: var(--fg2); margin-left: 4px; }
+.step-value .muted { font-size: 13px; margin-top: 4px; }
+.presets { display: flex; gap: 8px; margin: 0 8px 16px; }
+.presets .chip { flex: 1; padding: 0; text-align: center; }
+.at-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 8px 6px; padding: 10px 12px; border-radius: 10px; background: var(--bg3); font-size: 14px; color: var(--fg2); }
+.at-row input { background: none; border: 0; color: var(--fg); font-size: 16px; font-weight: 600; text-align: right; min-width: 90px; }
+#sleep-body .btn.wide { margin: 8px 8px 0; width: calc(100% - 16px); }

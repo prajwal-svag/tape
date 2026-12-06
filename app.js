@@ -33,6 +33,7 @@ const PATHS = {
   heart: '<path d="M19.5 5.2a4.9 4.9 0 0 0-7 0L12 5.7l-.5-.5a4.9 4.9 0 0 0-7 7l.5.5L12 19.7l7-7 .5-.5a4.9 4.9 0 0 0 0-7z"/>',
   heartF: '<path class="f" d="M19.5 5.2a4.9 4.9 0 0 0-7 0L12 5.7l-.5-.5a4.9 4.9 0 0 0-7 7l.5.5L12 19.7l7-7 .5-.5a4.9 4.9 0 0 0 0-7z"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  minus: '<path d="M5 12h14"/>',
   more: '<g class="f"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></g>',
   back: '<path d="m15 18-6-6 6-6"/>',
   queue: '<path d="M3 6h14M3 12h14M3 18h8"/><path class="f" d="M15 15.2v5.6a.6.6 0 0 0 .9.5l4.4-2.8a.6.6 0 0 0 0-1l-4.4-2.8a.6.6 0 0 0-.9.5z"/>',
@@ -1133,34 +1134,6 @@ function sleepNow() {
   if (!audio.paused && !isSilent()) audio.pause();
   toast('Sleep timer: music stopped', 3000);
 }
-// Any number of minutes, or an exact clock time (tomorrow if that time has passed today).
-function customTimeSheet() {
-  const later = new Date(Date.now() + 30 * 60000);
-  const hhmm = `${String(later.getHours()).padStart(2, '0')}:${String(later.getMinutes()).padStart(2, '0')}`;
-  openSheet(`<form class="form"><h3>Stop the music…</h3>
-    <label>At this time<input name="at" type="time" value="${hhmm}"></label>
-    <label>Or after this many minutes<input name="mins" type="number" inputmode="numeric" min="1" max="720" placeholder="e.g. 20"></label>
-    <div class="form-actions"><button type="button" class="btn" data-s="cancel">Cancel</button><button class="btn pri">Set timer</button></div></form>`, () => closeSheet());
-  const f = $('#sheet form');
-  f.onsubmit = (e) => {
-    e.preventDefault();
-    const mins = parseInt(f.elements.mins.value, 10);
-    let minutes;
-    if (mins > 0) minutes = mins;
-    else if (f.elements.at.value) {
-      const [h, m] = f.elements.at.value.split(':').map(Number);
-      const at = new Date();
-      at.setHours(h, m, 0, 0);
-      if (at <= new Date()) at.setDate(at.getDate() + 1);
-      minutes = (at - Date.now()) / 60000;
-    }
-    if (!minutes) return toast('Pick a time or type minutes');
-    closeSheet();
-    setSleep(minutes);
-    const at = new Date(sleep.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-    toast(`Music will stop at ${at}`);
-  };
-}
 function sleepLabel() {
   if (sleep.songs === 1) return 'End of song';
   if (sleep.songs > 1) return `${sleep.songs} songs`;
@@ -1173,35 +1146,65 @@ function updateSleepUI() {
   b.innerHTML = ic('moon') + (sleepLabel() ? `<span>${sleepLabel()}</span>` : '');
   b.classList.toggle('on', sleepOn());
 }
+// One sheet, two modes (like the Clock app's timer): stop after some minutes, or after some songs.
+const sleepPick = { mode: 'time', minutes: 30, songs: 3 };
 function sleepSheet() {
-  const times = [[15, '15 minutes'], [30, '30 minutes'], [45, '45 minutes'], [60, '1 hour']];
-  const more = [1, 2, 3, 5, 7];
-  const title = !sleepOn() ? 'Stop playing after…'
-    : sleep.songs > 1 ? `Stops after ${sleep.songs} more songs` : sleep.songs ? 'Stops at the end of this song' : `Stops in ${sleepLabel()}`;
-  openSheet(`<h3 class="sheet-title">${title}</h3>
-    ${times.map(([m, label]) => opt('min', 'moon', label, '', `data-n="${m}"`)).join('')}
-    ${opt('pick-time', 'edit', 'Custom time…')}
-    ${opt('songs', 'music', 'End of this song', '', 'data-n="1"')}
-    <p class="sub-h sleep-sub">This song and…</p>
-    <div class="chips sleep-chips">
-      ${more.map((n) => `<button class="chip" data-s="songs" data-n="${n + 1}">+${n} more</button>`).join('')}
-      <button class="chip" data-s="custom">Other…</button>
-    </div>
-    ${sleepOn() ? opt('off', 'x', 'Turn off timer', 'danger') : ''}`, async (act, d) => {
-    if (act === 'pick-time') return customTimeSheet();
-    if (act === 'custom') {
-      const v = await promptSheet('How many more songs after this one?', '4', 'Set');
-      const n = parseInt(v, 10);
-      if (!(n > 0)) return toast('Type a number, like 4');
-      setSleep(0, n + 1);
-      return toast(`Music will stop after this song and ${plural(n, 'more song')}`);
+  const draw = () => {
+    const isTime = sleepPick.mode === 'time';
+    const value = isTime ? sleepPick.minutes : sleepPick.songs;
+    const big = isTime
+      ? (value < 60 ? `${value}<small>min</small>` : `${Math.floor(value / 60)}<small>h</small> ${value % 60 ? `${value % 60}<small>min</small>` : ''}`)
+      : `${value}<small>${value === 1 ? 'song' : 'songs'}</small>`;
+    const presets = isTime ? [15, 30, 45, 60, 90] : [1, 2, 3, 5, 10];
+    const note = isTime
+      ? `Stops at ${new Date(Date.now() + value * 60000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
+      : value === 1 ? 'Stops when this song ends' : `This song and ${value - 1} more`;
+    return `
+      ${sleepOn() ? `<div class="sleep-status">${ic('moon')}<span>${sleep.songs ? (sleep.songs === 1 ? 'Stops when this song ends' : `Stops after ${sleep.songs} songs`) : `Stops in ${sleepLabel()}`}</span><button class="btn sm" data-s="off">Turn off</button></div>` : ''}
+      <h3 class="sheet-title">Sleep timer</h3>
+      <div class="seg" role="tablist">
+        <button class="${isTime ? 'on' : ''}" data-s="mode" data-m="time">Time</button>
+        <button class="${isTime ? '' : 'on'}" data-s="mode" data-m="songs">Songs</button>
+      </div>
+      <div class="stepper">
+        <button class="step-btn" data-s="step" data-d="-1" aria-label="Less">${ic('minus')}</button>
+        <div class="step-value"><div class="big">${big}</div><div class="muted">${note}</div></div>
+        <button class="step-btn" data-s="step" data-d="1" aria-label="More">${ic('plus')}</button>
+      </div>
+      <div class="presets">${presets.map((n) => `<button class="chip${n === value ? ' on' : ''}" data-s="set" data-n="${n}">${isTime ? (n < 60 ? `${n} min` : `${Math.floor(n / 60)} h${n % 60 ? ` ${n % 60}` : ''}`) : n}</button>`).join('')}</div>
+      ${isTime ? `<label class="at-row">Or stop at a set time<input type="time" id="sleep-at"></label>` : ''}
+      <button class="btn pri wide" data-s="start">Start timer</button>`;
+  };
+  const redraw = () => { $('#sleep-body').innerHTML = draw(); };
+  openSheet(`<div id="sleep-body">${draw()}</div>`, (act, d) => {
+    if (act === 'mode') { sleepPick.mode = d.m; return redraw(); }
+    if (act === 'step') {
+      if (sleepPick.mode === 'time') {
+        const m = sleepPick.minutes, stepSize = m < 60 ? 5 : 15;
+        sleepPick.minutes = Math.min(720, Math.max(5, m + stepSize * d.d));
+      } else sleepPick.songs = Math.min(50, Math.max(1, sleepPick.songs + +d.d));
+      return redraw();
     }
-    closeSheet();
-    if (act === 'off') { setSleep(0); return toast('Sleep timer off'); }
-    if (act === 'min') { setSleep(+d.n); return toast(`Music will stop in ${sleepLabel()}`); }
-    const n = +d.n;
-    setSleep(0, n);
-    toast(n === 1 ? 'Music will stop at the end of this song' : `Music will stop after this song and ${plural(n - 1, 'more song')}`);
+    if (act === 'set') { sleepPick[sleepPick.mode === 'time' ? 'minutes' : 'songs'] = +d.n; return redraw(); }
+    if (act === 'off') { setSleep(0); toast('Sleep timer off'); return redraw(); }
+    if (act === 'start') {
+      const at = $('#sleep-at')?.value;
+      closeSheet();
+      if (sleepPick.mode === 'songs') {
+        setSleep(0, sleepPick.songs);
+        return toast(sleepPick.songs === 1 ? 'Music will stop when this song ends' : `Music will stop after ${sleepPick.songs} songs`);
+      }
+      let minutes = sleepPick.minutes;
+      if (at) {
+        const [h, m] = at.split(':').map(Number);
+        const when = new Date();
+        when.setHours(h, m, 0, 0);
+        if (when <= new Date()) when.setDate(when.getDate() + 1);
+        minutes = (when - Date.now()) / 60000;
+      }
+      setSleep(minutes);
+      toast(`Music will stop at ${new Date(sleep.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`);
+    }
   });
 }
 
