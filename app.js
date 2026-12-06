@@ -1,5 +1,6 @@
 import { db } from './db.js';
 import { readTags } from './meta.js';
+import { inbox, checkInbox, listInbox, fetchSong, removeSong, resetHistory, originalName } from './inbox.js';
 
 /* ---------- helpers ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -308,34 +309,55 @@ function vAdd() {
     </div>
     <button class="btn pri wide" data-a="run-shortcut">${ic('download')}Download</button>
   </div>
+  ${inbox.token ? `<div class="card-box">
+    <h3><span class="step">${ic('check')}</span>Auto-import is on</h3>
+    <p class="muted">Downloaded songs appear here by themselves when you open Tape.</p>
+    <button class="btn wide" data-a="sync-now">Check for new songs</button>
+    <button class="btn wide" data-a="copy-setup">${ic('copy')}Copy a-Shell setup</button>
+    <button class="btn ghost wide" data-a="inbox-off">Turn off auto-import</button>
+  </div>` : `<div class="card-box">
+    <h3><span class="step">2</span>Turn on auto-import</h3>
+    <p class="muted">Skip the Import step: songs go to your private <b>tape-inbox</b> on GitHub and Tape adds them by itself. One-time setup:</p>
+    <ol class="mini-steps">
+      <li><a href="${TOKEN_URL}" target="_blank" rel="noopener">Make a GitHub key</a>. Under <b>Repository access</b> pick <b>Only select repositories → tape-inbox</b>. Under <b>Permissions</b> set <b>Contents</b> to <b>Read and write</b>. Then <b>Generate</b> and copy it.</li>
+      <li>Paste it here and tap Save.</li>
+    </ol>
+    <div class="link-row">
+      <input id="inbox-key" type="password" placeholder="github_pat_…" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <button class="btn sm" data-a="save-key">Save</button>
+    </div>
+  </div>`}
   <div class="card-box">
-    <h3><span class="step">2</span>Bring them into Tape</h3>
-    <p class="muted">Tap Import, open <b>On My iPhone → a-Shell → Music</b> and select the songs. Songs you already have are skipped, so it's fine to select everything.</p>
-    <button class="btn pri wide" data-a="import">${ic('files')}Import songs</button>
+    <h3>${inbox.token ? '' : '<span class="step">3</span>'}Import by hand</h3>
+    <p class="muted">For songs that are already in <b>On My iPhone → a-Shell → Music</b>. Songs you already have are skipped.</p>
+    <button class="btn ${inbox.token ? '' : 'pri '}wide" data-a="import">${ic('files')}Import songs</button>
   </div>
   <button class="btn ghost wide" data-a="go" data-v="guide">First time? Set up the downloader</button>`;
 }
 
-const CMD_INSTALL = 'pip install -U yt-dlp mutagen';
+const TOKEN_URL = 'https://github.com/settings/personal-access-tokens/new?name=Tape%20inbox&description=Lets%20Tape%20import%20songs%20from%20tape-inbox&contents=write';
+const SCRIPT_URL = new URL('addtotape.py', location.href).href;
+const CMD_INSTALL = `pip install -U yt-dlp mutagen && curl -fsSL ${SCRIPT_URL} -o ~/Documents/addtotape.py`;
 const CMD_FOLDER = 'mkdir -p ~/Documents/Music';
-const CMD_DL_FULL = 'yt-dlp -P ~/Documents/Music -f "ba[ext=m4a]/ba" -x --audio-format m4a --no-playlist --embed-metadata --embed-thumbnail --convert-thumbnails jpg -o "%(artist,uploader)s - %(title)s.%(ext)s" ""';
+const CMD_DL_FULL = 'python3 ~/Documents/addtotape.py ""';
 const CMD_DL_SIMPLE ='yt-dlp -f "ba[ext=m4a]" --no-playlist -o "%(artist,uploader)s - %(title)s.%(ext)s"';
 const code = (c) => `<div class="code"><code>${esc(c)}</code><button class="icon-btn" data-a="copy" data-text="${esc(c)}" aria-label="Copy">${ic('copy')}</button></div>`;
 
 function vGuide() {
   return `${backBar()}
   <header class="top"><h1>Setup</h1></header>
-  <p class="muted lead">One-time setup, about 5 minutes. After this, adding a song is: Share → ${SHORTCUT_NAME}, then Import.</p>
+  <p class="muted lead">One-time setup, about 5 minutes. After this, adding a song is just: Share → ${SHORTCUT_NAME}.</p>
   <ol class="guide">
     <li><h3>Install a-Shell</h3><p>Free app on the App Store, by Nicolas Holzschuch. It runs the downloader on your iPhone.</p></li>
-    <li><h3>Install the downloader</h3><p>Open a-Shell and run these two commands (tap to copy, paste, press return):</p>${code(CMD_INSTALL)}${code(CMD_FOLDER)}</li>
+    <li><h3>Install the downloader</h3><p>Open a-Shell and run these two commands (tap to copy, paste, press return):</p>${code(CMD_INSTALL)}${code(CMD_FOLDER)}
+      <p>Then turn on auto-import in <b>Add music</b> and paste its a-Shell setup too.</p></li>
     <li><h3>Make the Shortcut</h3>
       <p>Open <b>Shortcuts</b> → <b>+</b>. Name it <b>${SHORTCUT_NAME}</b> (exact name, so the Download button here can find it).</p>
       <p>Tap the <b>ⓘ</b> → turn on <b>Show in Share Sheet</b>. At the top set it to receive <b>URLs</b> and <b>Text</b>; if there's no input, <b>Get Clipboard</b>.</p>
       <p>Add a-Shell's <b>Execute Long Command</b> action (it runs in the app, which the downloader needs). <b>Copy</b> this command and <b>paste</b> it into the command box. Don't type it: iOS turns the quotes and <code class="inline">--</code> into curly quotes and dashes, which breaks it.</p>
       ${code(CMD_DL_FULL)}
       <p>Right before the last quote, insert the <b>Shortcut Input</b> variable, so the end reads <code class="inline">"Shortcut Input"</code>.</p></li>
-    <li><h3>Try it</h3><p>In YouTube Music, open a song → <b>Share</b> → <b>${SHORTCUT_NAME}</b>, or paste a link in <b>Add music</b> and tap Download. When it finishes, iOS may ask to let the shortcut output text: either answer is fine. Then come back here → <b>Add music → Import songs</b>.</p></li>
+    <li><h3>Try it</h3><p>In YouTube Music, open a song → <b>Share</b> → <b>${SHORTCUT_NAME}</b>, or paste a link in <b>Add music</b> and tap Download. When it finishes, iOS may ask to let the shortcut output text: either answer is fine. Come back to Tape and the song is there (with auto-import off: <b>Import</b>).</p></li>
   </ol>
   <div class="card-box">
     <h3>If something fails</h3>
@@ -615,6 +637,27 @@ function probeDuration(blob) {
   });
 }
 
+const fileKeyFor = (name, size) => `${name}|${size}`;
+
+// Saves one song (file bytes) into the library.
+async function addSong(name, buf, typeHint, order = 0) {
+  const type = mimeFor(name, typeHint);
+  const tags = readTags(buf, name);
+  const duration = tags.duration || await probeDuration(new Blob([buf], { type }));
+  const cover = tags.cover ? await processCover(tags.cover) : null;
+  const id = uid();
+  const song = {
+    id, title: tags.title, artist: tags.artist, album: tags.album, duration,
+    addedAt: Date.now() + order, lastPlayedAt: 0, playCount: 0, liked: false, likedAt: 0,
+    fileKey: fileKeyFor(name, buf.byteLength), size: buf.byteLength, hasCover: !!cover, color: cover?.color || null,
+  };
+  await db.put('audio', { buf, type }, id);
+  if (cover) await db.put('covers', { buf: cover.buf, type: cover.type }, id);
+  await saveSong(song);
+  S.songs.set(id, song);
+  return song;
+}
+
 async function importFiles(files) {
   files = [...files];
   if (!files.length) return;
@@ -623,24 +666,10 @@ async function importFiles(files) {
   let added = 0, skipped = 0, failed = 0;
   for (const [i, f] of files.entries()) {
     toast(`Importing ${i + 1} of ${files.length}…`, 0);
-    const fileKey = `${f.name}|${f.size}`;
+    const fileKey = fileKeyFor(f.name, f.size);
     if (have.has(fileKey)) { skipped++; continue; }
     try {
-      const buf = await f.arrayBuffer();
-      const type = mimeFor(f.name, f.type);
-      const tags = readTags(buf, f.name);
-      const duration = tags.duration || await probeDuration(new Blob([buf], { type }));
-      const cover = tags.cover ? await processCover(tags.cover) : null;
-      const id = uid();
-      const song = {
-        id, title: tags.title, artist: tags.artist, album: tags.album, duration,
-        addedAt: Date.now() + i, lastPlayedAt: 0, playCount: 0, liked: false, likedAt: 0,
-        fileKey, size: f.size, hasCover: !!cover, color: cover?.color || null,
-      };
-      await db.put('audio', { buf, type }, id);
-      if (cover) await db.put('covers', { buf: cover.buf, type: cover.type }, id);
-      await saveSong(song);
-      S.songs.set(id, song);
+      await addSong(f.name, await f.arrayBuffer(), f.type, i);
       have.add(fileKey);
       added++;
     } catch (e) {
@@ -654,6 +683,71 @@ async function importFiles(files) {
   if (failed) parts.push(`${failed} failed`);
   toast(parts.join(' · ') || 'Nothing to import', 3500);
   render();
+}
+
+/* ---------- auto-import from the private inbox ---------- */
+let syncing = false;
+async function syncInbox({ quiet = true } = {}) {
+  if (!inbox.token || syncing || !navigator.onLine) return 0;
+  syncing = true;
+  let added = 0;
+  try {
+    const items = await listInbox();
+    if (!items.length) { if (!quiet) toast('No new songs yet'); return 0; }
+    navigator.storage?.persist?.();
+    const have = new Set(allSongs().map((s) => s.fileKey));
+    let failed = 0;
+    for (const [i, item] of items.entries()) {
+      toast(items.length > 1 ? `Adding new songs… ${i + 1} of ${items.length}` : 'Adding new song…', 0);
+      try {
+        const name = originalName(item.name);
+        if (!have.has(fileKeyFor(name, item.size))) {
+          const song = await addSong(name, await fetchSong(item), '', i);
+          have.add(song.fileKey);
+          added++;
+        }
+        await removeSong(item); // only after the song is safely saved
+      } catch (e) {
+        console.error('Inbox import failed', item.name, e);
+        failed++;
+      }
+    }
+    if (!failed && !(await listInbox()).length) resetHistory().catch((e) => console.warn('Inbox reset failed', e));
+    toast([added && `Added ${plural(added, 'new song')}`, failed && `${failed} couldn't be added`].filter(Boolean).join(' · ') || 'No new songs yet', 3500);
+    refresh();
+  } catch (e) {
+    console.warn('Inbox check failed', e);
+    if (e.status === 401) toast('Auto-import key expired or wrong. Add a new one in Add music.', 4000);
+    else if (!quiet) toast("Couldn't check for new songs");
+  } finally {
+    syncing = false;
+  }
+  return added;
+}
+
+// Check right away, then a couple more times in case a download is still uploading.
+let followUps = [];
+function syncSoon() {
+  followUps.forEach(clearTimeout);
+  syncInbox();
+  followUps = [15000, 45000].map((ms) => setTimeout(syncInbox, ms));
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncSoon(); });
+window.addEventListener('online', () => syncInbox());
+
+async function saveInboxKey(key) {
+  inbox.token = key;
+  try {
+    await checkInbox();
+    toast('Auto-import is on');
+    render();
+    syncInbox();
+  } catch (e) {
+    inbox.token = '';
+    toast(e.status === 401 ? 'That key was not accepted. Copy it again from GitHub.'
+      : e.status === 404 ? 'That key can\'t see the tape-inbox repo. Give it access to tape-inbox.'
+      : 'Could not reach GitHub. Check your connection.', 4500);
+  }
 }
 
 /* ---------- player ---------- */
@@ -1048,6 +1142,23 @@ const ACTIONS = {
     });
   },
   import: () => $('#file-input').click(),
+  'save-key': () => {
+    const key = $('#inbox-key').value.trim();
+    if (!/^(github_pat_|ghp_)\w+$/.test(key)) return toast('Paste the GitHub key (it starts with github_pat_)');
+    saveInboxKey(key);
+  },
+  'copy-setup': async () => {
+    const cmd = `${CMD_INSTALL} && python3 ~/Documents/addtotape.py --setup ${inbox.token}`;
+    try { await navigator.clipboard.writeText(cmd); toast('Copied. Paste it in a-Shell and press return.', 3500); }
+    catch { toast('Could not copy'); }
+  },
+  'sync-now': () => syncInbox({ quiet: false }),
+  'inbox-off': async () => {
+    if (await confirmSheet('Turn off auto-import?', 'Tape forgets the GitHub key. Songs already added stay.', 'Turn off')) {
+      inbox.token = '';
+      render();
+    }
+  },
   paste: async () => {
     try { $('#yt-link').value = (await navigator.clipboard.readText()).trim(); }
     catch { toast('Long-press the box and choose Paste'); }
@@ -1109,8 +1220,9 @@ async function init() {
   render();
   updateNowUI();
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  syncSoon();
 }
 init();
 
 // Handy for debugging from the console.
-window.tape = { S, P, importFiles };
+window.tape = { S, P, importFiles, syncInbox };

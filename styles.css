@@ -167,6 +167,9 @@ body.has-mini #view { padding-bottom: calc(var(--tab-h) + var(--mini-h) + var(--
 .link-row input:focus, .form input:focus { border-color: var(--acc); }
 .form input { flex: none; width: 100%; }
 .lead { margin-bottom: 18px; }
+.mini-steps { margin: 0; padding-left: 20px; color: var(--fg2); font-size: 14px; display: flex; flex-direction: column; gap: 6px; }
+.mini-steps a { color: var(--acc); font-weight: 600; }
+.step .ic { width: 15px; height: 15px; stroke-width: 3; }
 .guide { list-style: none; padding: 0; margin: 0 0 18px; counter-reset: g; display: flex; flex-direction: column; gap: 12px; }
 .guide li { counter-increment: g; background: var(--bg2); border-radius: 12px; padding: 16px 16px 16px 52px; position: relative; display: flex; flex-direction: column; gap: 8px; }
 .guide li::before { content: counter(g); position: absolute; left: 16px; top: 15px; width: 24px; height: 24px; border-radius: 50%; background: var(--acc); color: var(--acc-ink); display: grid; place-items: center; font-size: 13px; font-weight: 700; }
