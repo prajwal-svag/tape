@@ -44,6 +44,7 @@ const PATHS = {
   download: '<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>',
   files: '<path d="M4 6a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/>',
   check: '<path d="m5 12 5 5 9-10"/>',
+  moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
   sort: '<path d="M4 6h16M7 12h10M10 18h4"/>',
@@ -990,6 +991,7 @@ function addToQueue(id) {
 });
 audio.addEventListener('ended', () => {
   if (isSilent()) return;
+  if (sleep.endOfSong) { sleepNow(); return; }
   if (P.repeat === 'one') { audio.currentTime = 0; audio.play(); return; }
   next(true);
 });
@@ -998,6 +1000,7 @@ audio.addEventListener('pause', updatePlayState);
 let seeking = false;
 let lastSave = 0;
 audio.addEventListener('timeupdate', () => {
+  if (sleep.at) { checkSleep(); updateSleepUI(); }
   if (isSilent()) return;
   const d = audio.duration || S.songs.get(currentId())?.duration || 0;
   const t = audio.currentTime;
@@ -1099,6 +1102,48 @@ function restoreSession() {
       showHeldPos();
     }
   } catch (e) { console.warn(e); }
+}
+
+/* ---------- sleep timer ---------- */
+const sleep = { at: 0, endOfSong: false, timer: 0 };
+function setSleep(minutes, endOfSong = false) {
+  clearTimeout(sleep.timer);
+  sleep.endOfSong = endOfSong;
+  sleep.at = minutes ? Date.now() + minutes * 60000 : 0;
+  if (minutes) sleep.timer = setTimeout(checkSleep, minutes * 60000 + 200);
+  dlog('sleep timer', { minutes, endOfSong });
+  updateSleepUI();
+}
+// Also checked on every playback tick, in case the phone delays the timeout in the background.
+function checkSleep() {
+  if (sleep.at && Date.now() >= sleep.at) sleepNow();
+}
+function sleepNow() {
+  setSleep(0);
+  if (!audio.paused && !isSilent()) audio.pause();
+  toast('Sleep timer: music stopped', 3000);
+}
+function sleepLabel() {
+  if (sleep.endOfSong) return 'End of song';
+  if (!sleep.at) return '';
+  return `${Math.max(1, Math.ceil((sleep.at - Date.now()) / 60000))} min`;
+}
+function updateSleepUI() {
+  const b = $('#btn-sleep');
+  b.innerHTML = ic('moon') + (sleepLabel() ? `<span>${sleepLabel()}</span>` : '');
+  b.classList.toggle('on', !!(sleep.at || sleep.endOfSong));
+}
+function sleepSheet() {
+  const on = sleep.at || sleep.endOfSong;
+  const choices = [[15, '15 minutes'], [30, '30 minutes'], [45, '45 minutes'], [60, '1 hour'], ['end', 'End of this song']];
+  openSheet(`<h3 class="sheet-title">${on ? `Sleep timer: ${sleepLabel()}${sleep.endOfSong ? '' : ' left'}` : 'Stop playing after…'}</h3>
+    ${choices.map(([v, label]) => opt(String(v), 'moon', label)).join('')}
+    ${on ? opt('off', 'x', 'Turn off timer', 'danger') : ''}`, (v) => {
+    closeSheet();
+    if (v === 'off') { setSleep(0); toast('Sleep timer off'); return; }
+    if (v === 'end') setSleep(0, true); else setSleep(+v);
+    toast(`Music will stop ${v === 'end' ? 'at the end of this song' : `in ${sleepLabel()}`}`);
+  });
 }
 
 /* ---------- now playing UI ---------- */
@@ -1264,6 +1309,7 @@ const ACTIONS = {
   shuffle: () => toggleShuffle(),
   repeat: () => cycleRepeat(),
   queue: () => queueSheet(),
+  sleep: () => sleepSheet(),
   'like-current': () => { const id = currentId(); if (id) toggleLike(id); },
   'np-menu': () => { const id = currentId(); if (id) songMenu(id); },
   'np-artist': () => { const s = S.songs.get(currentId()); if (s) { closeNow(); go({ v: 'artist', name: s.artist }); } },
@@ -1300,6 +1346,7 @@ async function init() {
   $('[data-a="prev"]').innerHTML = ic('prev');
   $('[data-a="next"]').innerHTML = ic('next');
   $('.np-bottom [data-a="queue"]').innerHTML = ic('queue');
+  updateSleepUI();
   restoreSession();
   render();
   updateNowUI();
@@ -1321,4 +1368,4 @@ async function init() {
 init();
 
 // Handy for debugging from the console.
-window.tape = { S, P, importFiles, syncInbox };
+window.tape = { S, P, importFiles, syncInbox, setSleep };

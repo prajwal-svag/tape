@@ -247,6 +247,8 @@ code.inline { font: 13px ui-monospace, "SF Mono", Menlo, monospace; color: #ffd2
 .np-play { width: 68px; height: 68px; border-radius: 50%; background: #fff; color: #000; display: grid; place-items: center; transition: transform .12s; }
 .np-play:active { transform: scale(.93); }
 .np-play .ic { width: 30px; height: 30px; }
+.sleep-btn { width: auto; min-width: 44px; padding: 0 8px; border-radius: 22px; gap: 6px; display: inline-flex; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.sleep-btn.on { color: var(--acc); }
 .np-bottom { display: flex; justify-content: space-between; align-items: center; margin: 0 -10px; color: rgba(255,255,255,.8); }
 
 /* ---------- sheets ---------- */
