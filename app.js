@@ -848,6 +848,8 @@ async function load(i, autoplay = true, startAt = 0) {
 
 // Prepare the next song ahead of time so it can start instantly, even with the screen locked.
 async function preloadNext() {
+  // On the last song, line up more songs now so the next one is ready even with the screen locked.
+  if (P.idx + 1 >= P.queue.length && P.repeat !== 'all' && P.queue.length) keepGoing();
   const nextIdx = P.idx + 1 < P.queue.length ? P.idx + 1 : P.repeat === 'all' ? 0 : -1;
   const id = nextIdx >= 0 ? P.queue[nextIdx] : null;
   if (P.pre.id === id) return;
@@ -916,10 +918,22 @@ function next(auto = false) {
   let i = P.idx + 1;
   if (i >= P.queue.length) {
     if (P.repeat === 'all') i = 0;
-    else { if (auto) { audio.pause(); audio.currentTime = 0; } else load(0, false); return; }
+    else if (!keepGoing()) i = 0; // whole library already queued: start it over
   }
   if (!auto) unlock();
   load(i, true);
+}
+// Like Spotify's autoplay: when the list runs out, carry on with the rest of the library
+// (shuffled) instead of stopping. Returns false if every song is already in the queue.
+function keepGoing() {
+  const queued = new Set(P.queue);
+  const rest = shuffled(allSongs().map((s) => s.id).filter((id) => !queued.has(id)));
+  if (!rest.length) return false;
+  P.queue.push(...rest);
+  P.base.push(...rest);
+  dlog('autoplay: added', rest.length, 'songs');
+  saveSession();
+  return true;
 }
 function prev() {
   dlog('prev', { idx: P.idx, of: P.queue.length });
@@ -1058,9 +1072,8 @@ if ('mediaSession' in navigator) {
     if (e.seekTime == null || !currentId()) return;
     if (!P.loadedId || isSilent()) setHeldPos(e.seekTime); else audio.currentTime = e.seekTime;
   });
-  // iPhone draws these as 10-second skip buttons, so jump 10 seconds unless the system asks for another amount.
-  set('seekbackward', (e) => seekBy(-(e?.seekOffset || 10)));
-  set('seekforward', (e) => seekBy(e?.seekOffset || 10));
+  // No seekbackward/seekforward handlers on purpose: with them the iPhone lock screen shows
+  // 10-second skip buttons instead of Previous/Next song.
 }
 
 function saveSession() {
