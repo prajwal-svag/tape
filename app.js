@@ -839,11 +839,25 @@ audio.addEventListener('timeupdate', () => {
   if (now - lastSave > 4000) {
     lastSave = now;
     saveSession();
-    if ('mediaSession' in navigator && d && navigator.mediaSession.setPositionState) {
-      try { navigator.mediaSession.setPositionState({ duration: d, position: Math.min(t, d), playbackRate: 1 }); } catch {}
-    }
+    syncPosition();
   }
 });
+// Tell the lock screen where playback is, so its progress bar is right straight after a jump.
+function syncPosition() {
+  const d = audio.duration;
+  if (!('mediaSession' in navigator) || !navigator.mediaSession.setPositionState || isSilent() || !isFinite(d) || !d) return;
+  try { navigator.mediaSession.setPositionState({ duration: d, position: Math.min(audio.currentTime, d), playbackRate: audio.playbackRate || 1 }); } catch {}
+}
+audio.addEventListener('seeked', syncPosition);
+audio.addEventListener('loadedmetadata', syncPosition);
+// Jump back or forward a number of seconds (lock screen, Control Centre, headphones).
+function seekBy(sec) {
+  if (!P.loadedId || isSilent()) return;
+  const d = audio.duration;
+  let t = audio.currentTime + sec;
+  if (isFinite(d) && d) t = Math.min(t, Math.max(0, d - 0.5));
+  audio.currentTime = Math.max(0, t);
+}
 const seek = $('#seek');
 seek.addEventListener('input', () => {
   seeking = true;
@@ -876,7 +890,10 @@ if ('mediaSession' in navigator) {
   set('pause', () => audio.pause());
   set('previoustrack', () => prev());
   set('nexttrack', () => next());
-  set('seekto', (e) => { if (e.seekTime != null) audio.currentTime = e.seekTime; });
+  set('seekto', (e) => { if (e.seekTime != null && P.loadedId && !isSilent()) audio.currentTime = e.seekTime; });
+  // iPhone draws these as 10-second skip buttons, so jump 10 seconds unless the system asks for another amount.
+  set('seekbackward', (e) => seekBy(-(e?.seekOffset || 10)));
+  set('seekforward', (e) => seekBy(e?.seekOffset || 10));
 }
 
 function saveSession() {
