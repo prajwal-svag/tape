@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Tape">
+  <meta name="theme-color" content="#0b0b0c">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <title>Tape</title>
+</head>
+<body>
+  <main id="view"></main>
+
+  <div id="mini" hidden>
+    <button class="mini-main" data-a="open-now" aria-label="Open player">
+      <span id="mini-art" class="mini-art"></span>
+      <span class="row-txt"><span class="t" id="mini-t"></span><span class="s" id="mini-s"></span></span>
+    </button>
+    <button class="icon-btn like-btn" data-a="like-current" aria-label="Like"></button>
+    <button class="icon-btn play-btn" data-a="toggle" aria-label="Play or pause"></button>
+    <div class="mini-progress"><div id="mini-bar"></div></div>
+  </div>
+
+  <nav id="tabs">
+    <button data-a="tab" data-tab="home"><svg class="ic" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Home</span></button>
+    <button data-a="tab" data-tab="search"><svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Search</span></button>
+    <button data-a="tab" data-tab="library"><svg class="ic" viewBox="0 0 24 24"><path d="M5 3v18M10 3v18M15 4l5 16"/></svg><span>Your Library</span></button>
+  </nav>
+
+  <section id="now" aria-hidden="true">
+    <div class="np-top">
+      <button class="icon-btn" data-a="close-now" aria-label="Close player"><svg class="ic" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+      <div class="np-ctx"><span>Playing from</span><strong id="np-ctx"></strong></div>
+      <button class="icon-btn" data-a="np-menu" aria-label="More"><svg class="ic" viewBox="0 0 24 24"><g class="f"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></g></svg></button>
+    </div>
+    <div class="np-art" id="np-art"></div>
+    <div class="np-info">
+      <div class="row-txt"><span class="t" id="np-t"></span><button class="s" id="np-s" data-a="np-artist"></button></div>
+      <button class="icon-btn like-btn big" data-a="like-current" aria-label="Like"></button>
+    </div>
+    <div class="np-seek">
+      <input type="range" id="seek" min="0" max="1000" value="0" step="1" aria-label="Seek">
+      <div class="np-times"><span id="t-cur">0:00</span><span id="t-left">0:00</span></div>
+    </div>
+    <div class="np-controls">
+      <button class="icon-btn mode" id="btn-shuffle" data-a="shuffle" aria-label="Shuffle"></button>
+      <button class="icon-btn lg" data-a="prev" aria-label="Previous"></button>
+      <button class="np-play play-btn" data-a="toggle" aria-label="Play or pause"></button>
+      <button class="icon-btn lg" data-a="next" aria-label="Next"></button>
+      <button class="icon-btn mode" id="btn-repeat" data-a="repeat" aria-label="Repeat"></button>
+    </div>
+    <div class="np-bottom">
+      <span></span>
+      <button class="icon-btn" data-a="queue" aria-label="Queue"></button>
+    </div>
+  </section>
+
+  <div id="sheet-bd" data-a="close-sheet"></div>
+  <section id="sheet" role="dialog" aria-modal="true"></section>
+  <div id="toast" role="status"></div>
+
+  <input type="file" id="file-input" multiple accept=".m4a,.mp3,.aac,.mp4,audio/mp4,audio/mpeg,audio/x-m4a" hidden>
+  <audio id="audio" preload="auto"></audio>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
