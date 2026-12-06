@@ -1,9 +1,9 @@
 // Keeps the app itself available offline. Songs live in IndexedDB, not here.
 // Serves from cache instantly and refreshes the cache in the background,
 // so a new version shows up on the next launch.
-const CACHE = 'tape-v15';
+const CACHE = 'tape-v16';
 const SHELL = [
-  './', 'index.html', 'styles.css', 'app.js', 'db.js', 'meta.js', 'inbox.js', 'debuglog.js', 'manifest.webmanifest',
+  './', 'index.html', 'styles.css', 'motion.css', 'app.js', 'db.js', 'meta.js', 'inbox.js', 'debuglog.js', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
 

@@ -58,7 +58,7 @@ body.has-mini #view { padding-bottom: calc(var(--tab-h) + var(--mini-h) + var(--
 .icon-btn:active { transform: scale(.9); opacity: .7; }
 .icon-btn.mode { color: var(--fg2); position: relative; }
 .icon-btn.mode.on { color: var(--acc); }
-.icon-btn.mode.on::after { content: ""; position: absolute; bottom: 4px; width: 4px; height: 4px; border-radius: 50%; background: var(--acc); }
+.icon-btn.mode::after { content: ""; position: absolute; bottom: 4px; width: 4px; height: 4px; border-radius: 50%; background: var(--acc); }
 
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
@@ -293,9 +293,6 @@ body.sheet-open #sheet-bd { opacity: 1; pointer-events: auto; }
   .tiles { grid-template-columns: repeat(3, 1fr); }
   .card { width: 160px; }
   .browse { grid-template-columns: repeat(3, 1fr); }
-}
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { transition-duration: .01ms !important; }
 }
 
 /* sleep timer sheet */

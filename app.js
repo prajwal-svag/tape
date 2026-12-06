@@ -98,7 +98,7 @@ async function loadCover(id) {
   if (rec) {
     const url = URL.createObjectURL(new Blob([rec.buf], { type: rec.type }));
     coverUrls.set(id, url);
-    $$(`img[data-cover="${id}"]`).forEach((img) => { img.src = url; });
+    $$(`img[data-cover="${id}"]`).forEach((img) => { img.src = url; img.classList.add('loaded'); });
   }
   coverLoading.delete(id);
 }
@@ -112,13 +112,47 @@ const likedArt = (cls = '') => `<span class="art liked ${cls}">${ic('heartF')}</
 
 /* ---------- navigation ---------- */
 const cur = () => stacks[tab][stacks[tab].length - 1];
-function go(route) { stacks[tab].push(route); render(); window.scrollTo(0, 0); }
-function back() { if (stacks[tab].length > 1) stacks[tab].pop(); render(); }
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+// Screen changes slide like an iOS navigation stack (push/pop) or cross-fade (tabs). See motion.css.
+function navigate(kind, change) {
+  const run = () => { change(); stagger(kind === 'fade'); };
+  if (!document.startViewTransition || document.visibilityState === 'hidden') return run();
+  document.documentElement.dataset.nav = kind;
+  const t = document.startViewTransition(run);
+  t.finished.finally(() => { delete document.documentElement.dataset.nav; });
+}
+// Rows and cards rise in one after another (only when a tab opens, not on every refresh).
+let staggerTimer;
+function stagger(on) {
+  const v = $('#view');
+  v.classList.remove('stagger');
+  clearTimeout(staggerTimer);
+  if (!on) return;
+  let i = 0;
+  $$('.tile, .card, .row, .browse-tile, .shelf h2, .card-box, .guide li, .empty > *', v).forEach((el) => {
+    el.style.setProperty('--i', Math.min(i++, 14));
+  });
+  void v.offsetWidth;
+  v.classList.add('stagger');
+  staggerTimer = setTimeout(() => v.classList.remove('stagger'), 1100);
+}
+function go(route) {
+  cur().y = window.scrollY;
+  navigate('push', () => { stacks[tab].push(route); render(); window.scrollTo(0, 0); });
+}
+function back() {
+  if (stacks[tab].length < 2) return;
+  navigate('pop', () => { stacks[tab].pop(); render(); window.scrollTo(0, cur().y || 0); });
+}
 function switchTab(t) {
-  if (t === tab) stacks[t].length = 1;
-  tab = t;
-  render();
-  window.scrollTo(0, 0);
+  if (t === tab && stacks[t].length === 1) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+  navigate('fade', () => {
+    if (t === tab) stacks[t].length = 1;
+    else cur().y = window.scrollY;
+    tab = t;
+    render();
+    window.scrollTo(0, t === tab && stacks[t].length > 1 ? 0 : cur().y || 0);
+  });
 }
 
 /* ---------- views ---------- */
@@ -396,9 +430,17 @@ async function showStorage() {
 /* ---------- sheets, dialogs, toast ---------- */
 let sheetHandler = null;
 function openSheet(html, handler) {
-  $('#sheet').innerHTML = `<div class="grabber"></div>${html}`;
+  const sh = $('#sheet');
+  const wasOpen = document.body.classList.contains('sheet-open');
+  const h0 = wasOpen ? sh.offsetHeight : 0;
+  sh.innerHTML = `<div class="grabber"></div>${html}`;
   sheetHandler = handler;
   document.body.classList.add('sheet-open');
+  // Swapping one sheet for another (e.g. song menu -> playlists): resize smoothly instead of jumping.
+  if (wasOpen && !reduceMotion.matches) {
+    const h1 = sh.offsetHeight;
+    if (Math.abs(h1 - h0) > 2) sh.animate([{ height: `${h0}px` }, { height: `${h1}px` }], { duration: 340, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' });
+  }
 }
 function closeSheet() {
   document.body.classList.remove('sheet-open');
@@ -426,8 +468,10 @@ function confirmSheet(title, body, ok) {
 let toastTimer;
 function toast(msg, ms = 2200) {
   const t = $('#toast');
+  const wasShown = t.classList.contains('show');
   t.textContent = msg;
   t.classList.add('show');
+  if (wasShown) { t.classList.remove('bump'); void t.offsetWidth; t.classList.add('bump'); }
   clearTimeout(toastTimer);
   if (ms) toastTimer = setTimeout(() => t.classList.remove('show'), ms);
 }
@@ -440,6 +484,7 @@ async function toggleLike(id) {
   await saveSong(s);
   toast(s.liked ? 'Added to Liked Songs' : 'Removed from Liked Songs');
   refresh();
+  if (s.liked) $$('.like-btn').forEach((b) => { b.classList.add('like-pop'); setTimeout(() => b.classList.remove('like-pop'), 500); });
 }
 
 async function newPlaylist(withSong) {
@@ -1247,8 +1292,14 @@ function updateNowUI() {
     closeNow();
     return;
   }
+  const appearing = mini.hidden;
   mini.hidden = false;
   document.body.classList.add('has-mini');
+  if (appearing && !reduceMotion.matches) { mini.classList.add('enter'); setTimeout(() => mini.classList.remove('enter'), 600); }
+  const changed = shown.id && shown.id !== s.id;
+  const dir = P.idx >= shown.idx ? 1 : -1;
+  shown.id = s.id;
+  shown.idx = P.idx;
   $('#mini-art').innerHTML = coverImg(s.id);
   $('#mini-t').textContent = s.title;
   $('#mini-s').textContent = s.artist;
@@ -1259,12 +1310,30 @@ function updateNowUI() {
   document.documentElement.style.setProperty('--song', s.color || '#3a3a40');
   $$('.like-btn').forEach((b) => { b.innerHTML = ic(s.liked ? 'heartF' : 'heart'); b.classList.toggle('acc', s.liked); });
   $$('.row').forEach((r) => r.classList.toggle('playing', r.dataset.id === s.id));
+  if (changed) songChangeMotion(dir);
   updatePlayState();
   updateModes();
 }
+// New song: cover and titles slide in from the side you skipped towards.
+const shown = { id: null, idx: -1 };
+function songChangeMotion(dir) {
+  if (reduceMotion.matches) return;
+  const slide = (el, dist, dur) => el?.animate(
+    [{ transform: `translateX(${dir * dist}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }],
+    { duration: dur, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' },
+  );
+  slide($('#np-art'), 56, 460);
+  slide($('.np-info .row-txt'), 24, 420);
+  slide($('#mini-art'), 16, 360);
+  slide($('.mini-main .row-txt'), 16, 360);
+}
+let lastPlaying = null;
 function updatePlayState() {
   const playing = !audio.paused && !isSilent();
-  $$('.play-btn').forEach((b) => { b.innerHTML = ic(playing ? 'pause' : 'play'); });
+  $('#now').classList.toggle('playing', playing);
+  const swapped = lastPlaying !== null && lastPlaying !== playing;
+  lastPlaying = playing;
+  $$('.play-btn').forEach((b) => { b.innerHTML = ic(playing ? 'pause' : 'play'); if (swapped) b.firstElementChild.classList.add('swap-in'); });
   const big = $('.play-big');
   if (big && lists.main) big.innerHTML = ic(playing && P.ctx.key === lists.main.ctx.key ? 'pause' : 'play');
   if ('mediaSession' in navigator) navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
@@ -1309,21 +1378,48 @@ function queueSheet() {
 // Swipe the player down to close it.
 (() => {
   const n = $('#now');
-  let y0 = null, dy = 0;
+  let y0 = null, dy = 0, t0 = 0;
   n.addEventListener('touchstart', (e) => {
-    if (e.target.closest('input, .np-controls')) return;
-    y0 = e.touches[0].clientY; dy = 0;
+    if (e.target.closest('input, .np-controls') || e.touches.length > 1) return;
+    y0 = e.touches[0].clientY; dy = 0; t0 = performance.now();
     n.style.transition = 'none';
   }, { passive: true });
   n.addEventListener('touchmove', (e) => {
     if (y0 == null) return;
-    dy = Math.max(0, e.touches[0].clientY - y0);
+    const raw = e.touches[0].clientY - y0;
+    dy = raw > 0 ? raw : -Math.sqrt(-raw) * 2; // pulling up only stretches a little
     n.style.transform = `translateY(${dy}px)`;
   }, { passive: true });
   n.addEventListener('touchend', () => {
     if (y0 == null) return;
     n.style.transition = '';
-    if (dy > 110) closeNow(); else n.style.transform = '';
+    const speed = dy / (performance.now() - t0); // px per ms
+    if (dy > 140 || (dy > 24 && speed > 0.35)) closeNow(); else n.style.transform = ''; // a quick flick is enough
+    y0 = null;
+  });
+})();
+
+// Swipe a sheet down to close it (only from the top of its content, so its lists still scroll).
+(() => {
+  const sh = $('#sheet');
+  let y0 = null, dy = 0, t0 = 0;
+  sh.addEventListener('touchstart', (e) => {
+    if (sh.scrollTop > 0 || e.touches.length > 1 || e.target.closest('input, textarea, .presets, .stepper')) return;
+    y0 = e.touches[0].clientY; dy = 0; t0 = performance.now();
+  }, { passive: true });
+  sh.addEventListener('touchmove', (e) => {
+    if (y0 == null) return;
+    dy = e.touches[0].clientY - y0;
+    if (dy <= 0) { sh.classList.remove('dragging'); sh.style.transform = ''; return; }
+    sh.classList.add('dragging');
+    sh.style.transform = `translateY(${dy}px)`;
+  }, { passive: true });
+  sh.addEventListener('touchend', () => {
+    if (y0 == null) return;
+    sh.classList.remove('dragging');
+    const speed = dy / (performance.now() - t0);
+    sh.style.transform = '';
+    if (dy > 110 || (dy > 20 && speed > 0.35)) closeSheet();
     y0 = null;
   });
 })();
@@ -1440,6 +1536,7 @@ async function init() {
   updateSleepUI();
   restoreSession();
   render();
+  stagger(true);
   updateNowUI();
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     const hadController = !!navigator.serviceWorker.controller;

@@ -1,0 +1,130 @@
+/* Tape motion system.
+   Every animation has a job: show where you are, confirm a touch, or stop a change from snapping.
+   Only transform, opacity (and one registered colour) are animated, so it all runs on the GPU. */
+
+:root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);       /* things entering / responding */
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);   /* things moving across the screen */
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);    /* iOS sheet curve */
+  --ease-spring: cubic-bezier(0.34, 1.32, 0.64, 1); /* small overshoot, like a light spring */
+}
+
+/* The song colour is a real colour property, so the player background can melt between songs. */
+@property --song {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #3a3a40;
+}
+:root { transition: --song 700ms ease; }
+
+/* ---------- press feedback ---------- */
+.btn, .chip, .card, .tile, .browse-tile, .play-big, .np-play, .import-pill, .step-btn, #tabs button {
+  transition: transform 160ms var(--ease-out), background-color 200ms ease, color 200ms ease;
+}
+.btn:active, .chip:active, .import-pill:active { transform: scale(0.97); }
+.card:active, .tile:active, .browse-tile:active { transform: scale(0.965); }
+.play-big:active, .np-play:active { transform: scale(0.92); }
+#tabs button:active { transform: scale(0.9); }
+.row-main, .opt, .q-main { transition: background-color 160ms ease; }
+
+/* ---------- screens ---------- */
+/* View Transitions: the page slides like an iOS navigation stack; mini player and tab bar stay put. */
+#view { view-transition-name: page; }
+#mini { view-transition-name: mini; }
+#tabs { view-transition-name: tabs; }
+::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+::view-transition-group(page) { animation-duration: 380ms; animation-timing-function: var(--ease-drawer); }
+
+html[data-nav="push"]::view-transition-new(page) { animation: 380ms var(--ease-drawer) both pageInRight; }
+html[data-nav="push"]::view-transition-old(page) { animation: 380ms var(--ease-drawer) both pageOutLeft; }
+html[data-nav="pop"]::view-transition-new(page) { animation: 380ms var(--ease-drawer) both pageInLeft; }
+html[data-nav="pop"]::view-transition-old(page) { animation: 300ms var(--ease-drawer) both pageOutRight; }
+html[data-nav="fade"]::view-transition-new(page) { animation: 220ms var(--ease-out) both fadeIn; }
+html[data-nav="fade"]::view-transition-old(page) { animation: 140ms ease both fadeOut; }
+
+@keyframes pageInRight { from { transform: translateX(34%); opacity: 0; } }
+@keyframes pageOutLeft { to { transform: translateX(-14%); opacity: 0; } }
+@keyframes pageInLeft { from { transform: translateX(-14%); opacity: 0; } }
+@keyframes pageOutRight { to { transform: translateX(34%); opacity: 0; } }
+@keyframes fadeIn { from { opacity: 0; } }
+@keyframes fadeOut { to { opacity: 0; } }
+
+/* Rows and cards rise in one after another when a tab opens (capped, so long lists aren't slow). */
+#view.stagger .tile, #view.stagger .card, #view.stagger .row, #view.stagger .browse-tile,
+#view.stagger .shelf h2, #view.stagger .card-box, #view.stagger .guide li, #view.stagger .empty > * {
+  animation: riseIn 420ms var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 32ms);
+}
+@keyframes riseIn { from { opacity: 0; transform: translateY(10px); } }
+
+/* Cover images fade in as they load instead of popping. */
+img.art.loaded { animation: fadeIn 260ms ease both; }
+
+/* ---------- mini player ---------- */
+#mini { transition: transform 300ms var(--ease-out); }
+#mini.enter { animation: miniIn 460ms var(--ease-drawer) both; }
+@keyframes miniIn { from { transform: translateY(24px); opacity: 0; } }
+#mini:active { transform: scale(0.985); }
+#mini-bar { transition: transform 260ms linear; }
+
+/* ---------- full-screen player ---------- */
+#now { transition: transform 460ms var(--ease-drawer); }
+#now:not(.open) { transition-duration: 320ms; } /* closing is quicker than opening */
+
+/* Cover shrinks a little while paused and springs back when playing, like Apple Music. */
+.np-art .art { transform: scale(0.86); transition: transform 520ms var(--ease-spring), box-shadow 520ms var(--ease-out); box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+#now.playing .np-art .art { transform: none; box-shadow: 0 22px 60px rgba(0,0,0,.55); }
+
+/* Opening the player: cover and controls settle in just after the sheet. */
+#now.open .np-art { animation: riseIn 520ms 60ms var(--ease-out) both; }
+#now.open .np-info, #now.open .np-seek, #now.open .np-controls, #now.open .np-bottom { animation: riseIn 460ms var(--ease-out) both; }
+#now.open .np-info { animation-delay: 90ms; }
+#now.open .np-seek { animation-delay: 120ms; }
+#now.open .np-controls { animation-delay: 150ms; }
+#now.open .np-bottom { animation-delay: 180ms; }
+
+/* Seek bar thickens while you drag it (iOS style). */
+#seek::-webkit-slider-runnable-track { transition: height 160ms var(--ease-out); }
+#seek::-webkit-slider-thumb { transition: transform 160ms var(--ease-out); }
+#seek:active::-webkit-slider-thumb { transform: scale(1.35); }
+
+/* Icon swaps (play/pause, repeat, like) */
+.swap-in { animation: swapIn 220ms var(--ease-out) both; }
+@keyframes swapIn { from { opacity: 0; transform: scale(0.6) rotate(-8deg); } }
+.like-pop .ic { animation: likePop 460ms var(--ease-spring) both; }
+@keyframes likePop { 0% { transform: scale(1); } 35% { transform: scale(1.32); } 70% { transform: scale(0.94); } 100% { transform: scale(1); } }
+
+/* Shuffle / repeat dot grows in */
+.icon-btn.mode::after { transition: transform 220ms var(--ease-spring), opacity 160ms ease; transform: scale(0); opacity: 0; }
+.icon-btn.mode.on::after { transform: scale(1); opacity: 1; }
+.icon-btn.mode { transition: color 200ms ease, transform 160ms var(--ease-out); }
+
+/* ---------- sheets ---------- */
+#sheet-bd { transition: opacity 260ms ease; }
+#sheet { transition: transform 240ms var(--ease-out); }                  /* closing: quick */
+body.sheet-open #sheet { transition: transform 460ms var(--ease-drawer); } /* opening: smooth */
+#sheet.dragging { transition: none; }
+#sheet > * { animation: fadeIn 200ms ease both; }
+
+/* ---------- toast ---------- */
+#toast { transition: opacity 180ms ease, transform 180ms var(--ease-out); transform: translate(-50%, 14px) scale(0.96); }
+#toast.show { transition: opacity 240ms ease, transform 420ms var(--ease-drawer); transform: translate(-50%, 0) scale(1); }
+#toast.bump { animation: toastBump 260ms var(--ease-out); }
+@keyframes toastBump { 40% { transform: translate(-50%, 0) scale(1.04); } }
+
+/* ---------- tabs ---------- */
+#tabs button .ic { transition: transform 260ms var(--ease-spring); }
+#tabs button.on .ic { transform: translateY(-1px) scale(1.06); }
+
+/* ---------- reduced motion: keep gentle fades, drop movement ---------- */
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: 150ms !important; animation-name: fadeIn !important; }
+  #view.stagger * { animation: fadeIn 200ms ease both !important; animation-delay: 0ms !important; }
+  .np-art .art, #now.playing .np-art .art { transform: none; transition: none; }
+  #now.open .np-art, #now.open .np-info, #now.open .np-seek, #now.open .np-controls, #now.open .np-bottom { animation: fadeIn 200ms ease both; }
+  .swap-in, .like-pop .ic, #mini.enter, #toast.bump, .num.roll-up, .num.roll-down { animation: fadeIn 150ms ease both; }
+  #tabs button.on .ic { transform: none; }
+}
+
+/* Liked heart keeps the accent colour (icon buttons are white by default). */
+.like-btn.acc { color: var(--acc); }
