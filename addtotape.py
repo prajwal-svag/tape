@@ -1,6 +1,7 @@
 """Add to Tape: download a YouTube song and send it to your private Tape inbox.
 
-Runs in a-Shell on iPhone:  python3 ~/Documents/addtotape.py "<youtube link>"
+The "Add to Tape" Shortcut runs the latest copy straight from the Tape site:
+  python3 -c "import urllib.request as u;exec(u.urlopen('<site>/addtotape.py').read())" "<link>"
 Tape picks the song up from the inbox automatically the next time it opens.
 
 Setup (once): Tape > Add music > Auto-import > "Copy a-Shell setup", then paste in a-Shell.
@@ -106,9 +107,14 @@ def setup(token):
 
 
 def main():
+    text = ' '.join(sys.argv[1:])
     if len(sys.argv) > 2 and sys.argv[1] == '--setup':
         return setup(sys.argv[2].strip())
-    link = find_link(' '.join(sys.argv[1:]))
+    # Tape's "Connect a-Shell" button runs the Shortcut with "tape-setup:<key>".
+    m = re.search(r'tape-setup:(\S+)', text)
+    if m:
+        return setup(m.group(1))
+    link = find_link(text)
     if not link:
         say('No YouTube link found. Share a song to "Add to Tape", or copy its link first.')
         return 1

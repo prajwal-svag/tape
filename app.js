@@ -311,9 +311,9 @@ function vAdd() {
   </div>
   ${inbox.token ? `<div class="card-box">
     <h3><span class="step">${ic('check')}</span>Auto-import is on</h3>
-    <p class="muted">Downloaded songs appear here by themselves when you open Tape.</p>
+    <p class="muted">Downloaded songs appear here by themselves when you open Tape. Tap <b>Connect a-Shell</b> once after saving the key.</p>
     <button class="btn wide" data-a="sync-now">Check for new songs</button>
-    <button class="btn wide" data-a="copy-setup">${ic('copy')}Copy a-Shell setup</button>
+    <button class="btn wide" data-a="connect-ashell">Connect a-Shell</button>
     <button class="btn ghost wide" data-a="inbox-off">Turn off auto-import</button>
   </div>` : `<div class="card-box">
     <h3><span class="step">2</span>Turn on auto-import</h3>
@@ -340,8 +340,8 @@ const SCRIPT_URL = new URL('addtotape.py', location.href).href;
 // a-Shell runs one command per line ("&&" and ";" don't work), so each step is its own command.
 const CMD_INSTALL = 'pip install -U yt-dlp mutagen';
 const CMD_FOLDER = `curl -fsSL ${SCRIPT_URL} -o ~/Documents/addtotape.py`;
-const setupCommand = (key) => `python3 -c "import urllib.request as u;exec(u.urlopen('${SCRIPT_URL}').read())" --setup ${key}`;
-const CMD_DL_FULL = 'python3 ~/Documents/addtotape.py ""';
+// Runs the newest script from this site every time, so fixes reach the phone by themselves.
+const CMD_DL_FULL = `python3 -c "import urllib.request as u;exec(u.urlopen('${SCRIPT_URL}').read())" ""`;
 const CMD_DL_SIMPLE ='yt-dlp -f "ba[ext=m4a]" --no-playlist -o "%(artist,uploader)s - %(title)s.%(ext)s"';
 const code = (c) => `<div class="code"><code>${esc(c)}</code><button class="icon-btn" data-a="copy" data-text="${esc(c)}" aria-label="Copy">${ic('copy')}</button></div>`;
 
@@ -1204,10 +1204,9 @@ const ACTIONS = {
     if (!/^(github_pat_|ghp_)\w+$/.test(key)) return toast('Paste the GitHub key (it starts with github_pat_)');
     saveInboxKey(key);
   },
-  'copy-setup': async () => {
-    const cmd = setupCommand(inbox.token);
-    try { await navigator.clipboard.writeText(cmd); toast('Copied. Paste it in a-Shell and press return.', 3500); }
-    catch { toast('Could not copy'); }
+  // Hands the key to a-Shell through the Add to Tape Shortcut: nothing to type in a-Shell.
+  'connect-ashell': () => {
+    location.href = `shortcuts://run-shortcut?name=${encodeURIComponent(SHORTCUT_NAME)}&input=text&text=${encodeURIComponent('tape-setup:' + inbox.token)}`;
   },
   'sync-now': () => syncInbox({ quiet: false }),
   'inbox-off': async () => {
