@@ -1,14 +1,14 @@
 // Keeps the app itself available offline. Songs live in IndexedDB, not here.
 // Serves from cache instantly and refreshes the cache in the background,
 // so a new version shows up on the next launch.
-const CACHE = 'tape-v4';
+const CACHE = 'tape-v5';
 const SHELL = [
   './', 'index.html', 'styles.css', 'app.js', 'db.js', 'meta.js', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
