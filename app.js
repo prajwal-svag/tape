@@ -817,6 +817,8 @@ async function load(i, autoplay = true, startAt = 0) {
   const s = S.songs.get(id);
   if (!s) return;
   const token = ++loadToken;
+  restorePos = startAt; // remembered until the song has really moved to startAt
+  clearTimeout(holdTimer);
   let url;
   if (P.pre.id === id && P.pre.url) { url = P.pre.url; P.pre = { id: null, url: null }; }
   else {
@@ -826,6 +828,7 @@ async function load(i, autoplay = true, startAt = 0) {
   if (P.url) URL.revokeObjectURL(P.url);
   P.url = url;
   P.loadedId = id;
+  audio.loop = false;
   audio.src = url;
   if (startAt) audio.addEventListener('loadedmetadata', () => { audio.currentTime = startAt; }, { once: true });
   if (autoplay) {
@@ -855,8 +858,54 @@ async function preloadNext() {
 
 function togglePlay() {
   if (!P.queue.length) return;
-  if (!P.loadedId || isSilent()) { unlock(); load(P.idx, true, restorePos); restorePos = 0; return; }
+  if (!P.loadedId || isSilent()) { unlock(); load(P.idx, true, restorePos); return; }
   if (audio.paused) audio.play(); else audio.pause();
+}
+// Lock screen, Control Centre and headphones: Play always plays and Pause always pauses, never a toggle.
+function resume() {
+  if (!P.queue.length) return;
+  if (!P.loadedId || isSilent()) return togglePlay();
+  if (audio.paused) audio.play();
+}
+// iPhone freezes a home-screen web app a few seconds after its sound stops in the background, and a frozen app
+// can't answer the lock-screen Play button (WebKit bug 243258). So a pause from the lock screen keeps the audio
+// running with silence for up to 10 minutes and remembers where the song was; Play then picks the song back up.
+const HOLD_MS = 10 * 60 * 1000;
+let holdTimer = 0;
+function pauseFromSystem() {
+  if (!P.loadedId || isSilent()) return;
+  audio.pause();
+  if (document.visibilityState !== 'hidden') return;
+  restorePos = audio.currentTime;
+  audio.loop = true;
+  audio.src = silentUrl;
+  audio.play().catch(() => {});
+  showHeldPos();
+  saveSession();
+  clearTimeout(holdTimer);
+  holdTimer = setTimeout(endHold, HOLD_MS);
+}
+function endHold() {
+  clearTimeout(holdTimer);
+  if (isSilent() && audio.loop) { audio.loop = false; audio.pause(); }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') endHold(); });
+// While no song is loaded (paused in the background, or just reopened) the position lives in restorePos.
+function showHeldPos() {
+  const d = S.songs.get(currentId())?.duration || 0;
+  $('#seek').value = d ? Math.round((restorePos / d) * 1000) : 0;
+  $('#t-cur').textContent = fmt(restorePos);
+  $('#t-left').textContent = '-' + fmt(d - restorePos);
+  $('#mini-bar').style.transform = `scaleX(${d ? restorePos / d : 0})`;
+  if (d && 'mediaSession' in navigator && navigator.mediaSession.setPositionState) {
+    try { navigator.mediaSession.setPositionState({ duration: d, position: Math.min(restorePos, d), playbackRate: 1 }); } catch {}
+  }
+}
+function setHeldPos(t) {
+  const d = S.songs.get(currentId())?.duration || 0;
+  restorePos = Math.max(0, d ? Math.min(t, Math.max(0, d - 0.5)) : t);
+  showHeldPos();
+  saveSession();
 }
 function next(auto = false) {
   if (!P.queue.length) return;
@@ -870,7 +919,8 @@ function next(auto = false) {
 }
 function prev() {
   if (!P.queue.length) return;
-  if (audio.currentTime > 3) { audio.currentTime = 0; return; }
+  const held = !P.loadedId || isSilent();
+  if ((held ? restorePos : audio.currentTime) > 3) { if (held) setHeldPos(0); else audio.currentTime = 0; return; }
   let i = P.idx - 1;
   if (i < 0) i = P.repeat === 'all' ? P.queue.length - 1 : 0;
   unlock();
@@ -925,6 +975,7 @@ audio.addEventListener('timeupdate', () => {
   if (isSilent()) return;
   const d = audio.duration || S.songs.get(currentId())?.duration || 0;
   const t = audio.currentTime;
+  if (t > 0) restorePos = 0; // the song is really playing now, so its own position is the one to save
   $('#mini-bar').style.transform = `scaleX(${d ? t / d : 0})`;
   if (!seeking) {
     $('#seek').value = d ? Math.round((t / d) * 1000) : 0;
@@ -948,7 +999,8 @@ audio.addEventListener('seeked', syncPosition);
 audio.addEventListener('loadedmetadata', syncPosition);
 // Jump back or forward a number of seconds (lock screen, Control Centre, headphones).
 function seekBy(sec) {
-  if (!P.loadedId || isSilent()) return;
+  if (!currentId()) return;
+  if (!P.loadedId || isSilent()) return setHeldPos(restorePos + sec);
   const d = audio.duration;
   let t = audio.currentTime + sec;
   if (isFinite(d) && d) t = Math.min(t, Math.max(0, d - 0.5));
@@ -963,9 +1015,11 @@ seek.addEventListener('input', () => {
   $('#t-left').textContent = '-' + fmt(d - t);
 });
 seek.addEventListener('change', () => {
-  const d = audio.duration || 0;
-  if (d && !isSilent()) audio.currentTime = (seek.value / 1000) * d;
   seeking = false;
+  if (!currentId()) return;
+  if (!P.loadedId || isSilent()) return setHeldPos((seek.value / 1000) * (S.songs.get(currentId())?.duration || 0));
+  const d = audio.duration || 0;
+  if (d) audio.currentTime = (seek.value / 1000) * d;
 });
 
 /* lock screen / control centre */
@@ -982,11 +1036,16 @@ async function setMediaSession(s) {
 if ('mediaSession' in navigator) {
   const ms = navigator.mediaSession;
   const set = (a, fn) => { try { ms.setActionHandler(a, fn); } catch {} };
-  set('play', () => togglePlay());
-  set('pause', () => audio.pause());
+  set('play', () => resume());
+  // While paused in the background the lock screen may still show a Pause button; tapping it should play.
+  set('pause', () => (isSilent() && audio.loop ? resume() : pauseFromSystem()));
+  set('stop', () => pauseFromSystem());
   set('previoustrack', () => prev());
   set('nexttrack', () => next());
-  set('seekto', (e) => { if (e.seekTime != null && P.loadedId && !isSilent()) audio.currentTime = e.seekTime; });
+  set('seekto', (e) => {
+    if (e.seekTime == null || !currentId()) return;
+    if (!P.loadedId || isSilent()) setHeldPos(e.seekTime); else audio.currentTime = e.seekTime;
+  });
   // iPhone draws these as 10-second skip buttons, so jump 10 seconds unless the system asks for another amount.
   set('seekbackward', (e) => seekBy(-(e?.seekOffset || 10)));
   set('seekforward', (e) => seekBy(e?.seekOffset || 10));
@@ -995,7 +1054,7 @@ if ('mediaSession' in navigator) {
 function saveSession() {
   localStorage.setItem('tape.session', JSON.stringify({
     base: P.base, queue: P.queue, idx: P.idx, shuffle: P.shuffle, repeat: P.repeat, ctx: P.ctx,
-    pos: isSilent() ? 0 : audio.currentTime || restorePos,
+    pos: !P.loadedId || isSilent() ? restorePos : audio.currentTime || restorePos,
   }));
 }
 function restoreSession() {
@@ -1012,11 +1071,7 @@ function restoreSession() {
     const song = S.songs.get(currentId());
     if (song) {
       setMediaSession(song);
-      const d = song.duration || 0;
-      $('#seek').value = d ? Math.round((restorePos / d) * 1000) : 0;
-      $('#t-cur').textContent = fmt(restorePos);
-      $('#t-left').textContent = '-' + fmt(d - restorePos);
-      $('#mini-bar').style.transform = `scaleX(${d ? restorePos / d : 0})`;
+      showHeldPos();
     }
   } catch (e) { console.warn(e); }
 }
