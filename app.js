@@ -1148,49 +1148,78 @@ function updateSleepUI() {
 }
 // One sheet, two modes (like the Clock app's timer): stop after some minutes, or after some songs.
 const sleepPick = { mode: 'time', minutes: 30, songs: 3 };
+const SLEEP_PRESETS = { time: [15, 30, 45, 60, 90], songs: [1, 2, 3, 5, 10] };
+const presetLabel = (mode, n) => (mode === 'songs' ? String(n) : n < 60 ? `${n} min` : `${Math.floor(n / 60)} h${n % 60 ? ` ${n % 60}` : ''}`);
+const clockIn = (min) => new Date(Date.now() + min * 60000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+function sleepBig(mode, v) {
+  if (mode === 'songs') return `${v}<small>${v === 1 ? 'song' : 'songs'}</small>`;
+  if (v < 60) return `${v}<small>min</small>`;
+  return `${Math.floor(v / 60)}<small>h</small>${v % 60 ? ` ${v % 60}<small>min</small>` : ''}`;
+}
+const sleepNote = (mode, v) => (mode === 'songs' ? (v === 1 ? 'Stops when this song ends' : `This song and ${v - 1} more`) : `Stops at ${clockIn(v)}`);
+const sleepStatus = () => (sleep.songs ? (sleep.songs === 1 ? 'Stops when this song ends' : `Stops after ${sleep.songs} songs`) : `Stops in ${sleepLabel()}`);
+
+// One sheet, two sides (like the Clock app's timer). The DOM is built once and only updated,
+// so the switch slides, the sides cross-fade and the sheet keeps the same height.
 function sleepSheet() {
-  const draw = () => {
-    const isTime = sleepPick.mode === 'time';
-    const value = isTime ? sleepPick.minutes : sleepPick.songs;
-    const big = isTime
-      ? (value < 60 ? `${value}<small>min</small>` : `${Math.floor(value / 60)}<small>h</small> ${value % 60 ? `${value % 60}<small>min</small>` : ''}`)
-      : `${value}<small>${value === 1 ? 'song' : 'songs'}</small>`;
-    const presets = isTime ? [15, 30, 45, 60, 90] : [1, 2, 3, 5, 10];
-    const note = isTime
-      ? `Stops at ${new Date(Date.now() + value * 60000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
-      : value === 1 ? 'Stops when this song ends' : `This song and ${value - 1} more`;
-    return `
-      ${sleepOn() ? `<div class="sleep-status">${ic('moon')}<span>${sleep.songs ? (sleep.songs === 1 ? 'Stops when this song ends' : `Stops after ${sleep.songs} songs`) : `Stops in ${sleepLabel()}`}</span><button class="btn sm" data-s="off">Turn off</button></div>` : ''}
-      <h3 class="sheet-title">Sleep timer</h3>
-      <div class="seg" role="tablist">
-        <button class="${isTime ? 'on' : ''}" data-s="mode" data-m="time">Time</button>
-        <button class="${isTime ? '' : 'on'}" data-s="mode" data-m="songs">Songs</button>
-      </div>
+  const pane = (mode) => {
+    const v = sleepPick[mode === 'time' ? 'minutes' : 'songs'];
+    return `<section class="pane${sleepPick.mode === mode ? ' on' : ''}" data-pane="${mode}">
       <div class="stepper">
         <button class="step-btn" data-s="step" data-d="-1" aria-label="Less">${ic('minus')}</button>
-        <div class="step-value"><div class="big">${big}</div><div class="muted">${note}</div></div>
+        <div class="step-value"><div class="big"><span class="num">${sleepBig(mode, v)}</span></div><div class="muted note">${sleepNote(mode, v)}</div></div>
         <button class="step-btn" data-s="step" data-d="1" aria-label="More">${ic('plus')}</button>
       </div>
-      <div class="presets">${presets.map((n) => `<button class="chip${n === value ? ' on' : ''}" data-s="set" data-n="${n}">${isTime ? (n < 60 ? `${n} min` : `${Math.floor(n / 60)} h${n % 60 ? ` ${n % 60}` : ''}`) : n}</button>`).join('')}</div>
-      ${isTime ? `<label class="at-row">Or stop at a set time<input type="time" id="sleep-at"></label>` : ''}
-      <button class="btn pri wide" data-s="start">Start timer</button>`;
+      <div class="presets">${SLEEP_PRESETS[mode].map((n) => `<button class="chip${n === v ? ' on' : ''}" data-s="set" data-n="${n}">${presetLabel(mode, n)}</button>`).join('')}</div>
+      ${mode === 'time'
+        ? '<label class="at-row">Or stop at a set time<input type="time" id="sleep-at"></label>'
+        : '<p class="at-row hint">Counts the song playing now</p>'}
+    </section>`;
   };
-  const redraw = () => { $('#sleep-body').innerHTML = draw(); };
-  openSheet(`<div id="sleep-body">${draw()}</div>`, (act, d) => {
-    if (act === 'mode') { sleepPick.mode = d.m; return redraw(); }
-    if (act === 'step') {
-      if (sleepPick.mode === 'time') {
-        const m = sleepPick.minutes, stepSize = m < 60 ? 5 : 15;
-        sleepPick.minutes = Math.min(720, Math.max(5, m + stepSize * d.d));
-      } else sleepPick.songs = Math.min(50, Math.max(1, sleepPick.songs + +d.d));
-      return redraw();
+  openSheet(`<div class="sleep">
+      <div class="status-wrap${sleepOn() ? ' open' : ''}"><div><div class="sleep-status">${ic('moon')}<span class="status-text">${sleepOn() ? sleepStatus() : ''}</span><button class="btn sm" data-s="off">Turn off</button></div></div></div>
+      <h3 class="sheet-title">Sleep timer</h3>
+      <div class="seg" data-mode="${sleepPick.mode}"><span class="seg-pill"></span>
+        <button data-s="mode" data-m="time">Time</button><button data-s="mode" data-m="songs">Songs</button></div>
+      <div class="panes">${pane('time')}${pane('songs')}</div>
+      <button class="btn pri wide" data-s="start">Start timer</button>
+    </div>`, (act, d) => {
+    const root = $('#sheet .sleep');
+    const mode = sleepPick.mode;
+    const key = mode === 'time' ? 'minutes' : 'songs';
+    const show = (dir = 0) => {
+      const p = root.querySelector(`[data-pane="${mode}"]`);
+      const v = sleepPick[key];
+      const num = p.querySelector('.num');
+      num.innerHTML = sleepBig(mode, v);
+      if (dir) { num.classList.remove('roll-up', 'roll-down'); void num.offsetWidth; num.classList.add(dir > 0 ? 'roll-up' : 'roll-down'); }
+      p.querySelector('.note').textContent = sleepNote(mode, v);
+      p.querySelectorAll('.presets .chip').forEach((c) => c.classList.toggle('on', +c.dataset.n === v));
+    };
+    if (act === 'mode') {
+      sleepPick.mode = d.m;
+      root.querySelector('.seg').dataset.mode = d.m;
+      root.querySelectorAll('.pane').forEach((p) => p.classList.toggle('on', p.dataset.pane === d.m));
+      return;
     }
-    if (act === 'set') { sleepPick[sleepPick.mode === 'time' ? 'minutes' : 'songs'] = +d.n; return redraw(); }
-    if (act === 'off') { setSleep(0); toast('Sleep timer off'); return redraw(); }
+    if (act === 'step') {
+      const old = sleepPick[key];
+      sleepPick[key] = mode === 'time'
+        ? Math.min(720, Math.max(5, old + (old < 60 || (old === 60 && d.d < 0) ? 5 : 15) * d.d))
+        : Math.min(50, Math.max(1, old + +d.d));
+      if (sleepPick[key] !== old) show(+d.d);
+      return;
+    }
+    if (act === 'set') { const old = sleepPick[key]; sleepPick[key] = +d.n; return show(Math.sign(+d.n - old)); }
+    if (act === 'off') {
+      setSleep(0);
+      root.querySelector('.status-wrap').classList.remove('open');
+      return toast('Sleep timer off');
+    }
     if (act === 'start') {
-      const at = $('#sleep-at')?.value;
+      const at = mode === 'time' && $('#sleep-at').value;
       closeSheet();
-      if (sleepPick.mode === 'songs') {
+      if (mode === 'songs') {
         setSleep(0, sleepPick.songs);
         return toast(sleepPick.songs === 1 ? 'Music will stop when this song ends' : `Music will stop after ${sleepPick.songs} songs`);
       }
