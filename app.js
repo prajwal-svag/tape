@@ -1225,8 +1225,11 @@ function setOdo(el, parts, dir) {
       || prev.some((p, i) => p[1] !== parts[i][1] || (p[1] !== 'n' && p[0] !== parts[i][0]))) {
     el.innerHTML = odoHTML(parts);
     if (prev && dir && !reduceMotion.matches) {
-      el.animate([{ transform: `translateY(${dir * 45}%)`, opacity: 0, filter: 'blur(3px)' }, { transform: 'none', opacity: 1, filter: 'blur(0)' }],
-        { duration: 480, easing: ODO_EASE });
+      el.animate([
+        { transform: `translateY(${dir * 60}%)`, opacity: 0, filter: 'blur(4px)' },
+        { transform: `translateY(${-dir * 6}%)`, opacity: 1, filter: 'blur(0)', offset: 0.72 },
+        { transform: 'none', opacity: 1, filter: 'blur(0)' },
+      ], { duration: 820, easing: 'cubic-bezier(0.33, 0, 0.2, 1)' });
     }
     return;
   }
@@ -1240,7 +1243,7 @@ function setOdo(el, parts, dir) {
     const B = text.padStart(n, ' ');
     while (node.children.length < n) node.insertAdjacentHTML('afterbegin', odoSlot(' '));
     [...node.children].forEach((slot, k) => {
-      if (A[k] !== B[k]) rollSlot(slot, B[k], dir || 1, (order++) * 45);
+      if (A[k] !== B[k]) rollSlot(slot, B[k], dir || 1, (order++) * 110);
     });
   });
 }
@@ -1254,11 +1257,17 @@ function rollSlot(slot, ch, dir, delay) {
   slot.classList.toggle('empty', ch === ' ');
   if (reduceMotion.matches) { out.remove(); return; }
   out.classList.add('out');
-  const timing = { duration: 520, delay, easing: ODO_EASE, fill: 'backwards' };
-  out.animate([{ transform: 'none', opacity: 1, filter: 'blur(0)' }, { transform: `translateY(${-dir * 100}%)`, opacity: 0, filter: 'blur(2px)' }],
-    { ...timing, fill: 'forwards' }).onfinish = () => out.remove();
-  setTimeout(() => out.remove(), delay + 700); // backup, in case the animation is paused (e.g. app in background)
-  inn.animate([{ transform: `translateY(${dir * 100}%)`, opacity: 0, filter: 'blur(2px)' }, { transform: 'none', opacity: 1, filter: 'blur(0)' }], timing);
+  // Old digit leaves (0.65 s); new digit glides in, overshoots a touch and settles (0.85 s), like a counter wheel.
+  out.animate([
+    { transform: 'none', opacity: 1, filter: 'blur(0)' },
+    { transform: `translateY(${-dir * 100}%)`, opacity: 0, filter: 'blur(3px)' },
+  ], { duration: 650, delay, easing: ODO_EASE, fill: 'forwards' }).onfinish = () => out.remove();
+  setTimeout(() => out.remove(), delay + 1000); // backup, in case the animation is paused (e.g. app in background)
+  inn.animate([
+    { transform: `translateY(${dir * 100}%)`, opacity: 0, filter: 'blur(3px)' },
+    { transform: `translateY(${-dir * 9}%)`, opacity: 1, filter: 'blur(0)', offset: 0.7 },
+    { transform: 'none', opacity: 1, filter: 'blur(0)' },
+  ], { duration: 850, delay, easing: 'cubic-bezier(0.33, 0, 0.2, 1)', fill: 'backwards' });
 }
 const sleepStatus = () => (sleep.songs ? (sleep.songs === 1 ? 'Stops when this song ends' : `Stops after ${sleep.songs} songs`) : `Stops in ${sleepLabel()}`);
 

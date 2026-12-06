@@ -135,7 +135,7 @@ body.sheet-open #sheet { transition: transform 460ms var(--ease-drawer); } /* op
 .odo .slot {
   position: relative; display: inline-block; overflow: hidden;
   height: 1.2em; line-height: 1.2em; max-width: 1em;
-  transition: max-width 420ms var(--ease-out);
+  transition: max-width 700ms var(--ease-out);
   /* soft top and bottom edges, so digits fade as they glide through */
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 16%, #000 84%, transparent 100%);
           mask-image: linear-gradient(to bottom, transparent 0, #000 16%, #000 84%, transparent 100%);
