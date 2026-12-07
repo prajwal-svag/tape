@@ -5,7 +5,9 @@
 :root {
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);       /* things entering / responding */
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);   /* things moving across the screen */
-  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);    /* iOS sheet curve */
+  --ease-drawer: cubic-bezier(0.33, 1, 0.68, 1);    /* opening sheets/screens: ~50% after 0.1 s, settles ~0.5 s (iOS-spring-like) */
+  --ease-close: cubic-bezier(0.4, 0, 0.2, 1);       /* closing: starts gently (no first-frame jump), finishes quickly */
+  /* (The bare iOS curve 0.32,0.72,0,1 front-loads: 70% in the first 0.1 s, which reads as a jump.) */
   --ease-spring: cubic-bezier(0.34, 1.32, 0.64, 1); /* small overshoot, like a light spring */
 }
 
@@ -32,12 +34,16 @@
 #mini { view-transition-name: mini; }
 #tabs { view-transition-name: tabs; }
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
-::view-transition-group(page) { animation-duration: 380ms; animation-timing-function: var(--ease-drawer); }
+::view-transition-group(page) { animation-duration: 460ms; animation-timing-function: var(--ease-drawer); }
+/* Mini player and tab bar don't change between screens: show them as they are, no cross-fade (saves work, no ghosting). */
+::view-transition-group(mini), ::view-transition-group(tabs),
+::view-transition-new(mini), ::view-transition-new(tabs) { animation: none; }
+::view-transition-old(mini), ::view-transition-old(tabs) { display: none; }
 
-html[data-nav="push"]::view-transition-new(page) { animation: 380ms var(--ease-drawer) both pageInRight; }
-html[data-nav="push"]::view-transition-old(page) { animation: 380ms var(--ease-drawer) both pageOutLeft; }
-html[data-nav="pop"]::view-transition-new(page) { animation: 380ms var(--ease-drawer) both pageInLeft; }
-html[data-nav="pop"]::view-transition-old(page) { animation: 300ms var(--ease-drawer) both pageOutRight; }
+html[data-nav="push"]::view-transition-new(page) { animation: 460ms var(--ease-drawer) both pageInRight; }
+html[data-nav="push"]::view-transition-old(page) { animation: 460ms var(--ease-drawer) both pageOutLeft; }
+html[data-nav="pop"]::view-transition-new(page) { animation: 460ms var(--ease-drawer) both pageInLeft; }
+html[data-nav="pop"]::view-transition-old(page) { animation: 400ms var(--ease-drawer) both pageOutRight; }
 html[data-nav="fade"]::view-transition-new(page) { animation: 220ms var(--ease-out) both fadeIn; }
 html[data-nav="fade"]::view-transition-old(page) { animation: 140ms ease both fadeOut; }
 
@@ -61,14 +67,14 @@ img.art.loaded { animation: fadeIn 260ms ease both; }
 
 /* ---------- mini player ---------- */
 #mini { transition: transform 300ms var(--ease-out), --song 700ms ease; }
-#mini.enter { animation: miniIn 460ms var(--ease-drawer) both; }
+#mini.enter { animation: miniIn 520ms var(--ease-drawer) both; }
 @keyframes miniIn { from { transform: translateY(24px); opacity: 0; } }
 #mini:active { transform: scale(0.985); }
 #mini-bar { transition: transform 260ms linear; }
 
 /* ---------- full-screen player ---------- */
-#now { transition: transform 460ms var(--ease-drawer), --song 700ms ease; }
-#now:not(.open) { transition: transform 320ms var(--ease-drawer), --song 700ms ease; } /* closing is quicker than opening */
+#now { transition: transform 520ms var(--ease-drawer), --song 700ms ease; }
+#now:not(.open) { transition: transform 340ms var(--ease-close), --song 700ms ease; } /* closing is quicker than opening */
 
 /* Cover shrinks a little while paused and springs back when playing, like Apple Music. */
 .np-art .art { transform: scale(0.86); transition: transform 560ms var(--ease-spring); box-shadow: 0 20px 50px rgba(0,0,0,.5); will-change: transform; }
@@ -100,14 +106,14 @@ img.art.loaded { animation: fadeIn 260ms ease both; }
 
 /* ---------- sheets ---------- */
 #sheet-bd { transition: opacity 260ms ease; }
-#sheet { transition: transform 240ms var(--ease-out); }                  /* closing: quick */
-body.sheet-open #sheet { transition: transform 460ms var(--ease-drawer); } /* opening: smooth */
+#sheet { transition: transform 300ms var(--ease-close); }                 /* closing: quick, no jump */
+body.sheet-open #sheet { transition: transform 500ms var(--ease-drawer); } /* opening: smooth */
 #sheet.dragging { transition: none; }
 #sheet > * { animation: fadeIn 200ms ease both; }
 
 /* ---------- toast ---------- */
 #toast { transition: opacity 180ms ease, transform 180ms var(--ease-out); transform: translate(-50%, 14px) scale(0.96); }
-#toast.show { transition: opacity 240ms ease, transform 420ms var(--ease-drawer); transform: translate(-50%, 0) scale(1); }
+#toast.show { transition: opacity 260ms ease, transform 460ms var(--ease-drawer); transform: translate(-50%, 0) scale(1); }
 #toast.bump { animation: toastBump 260ms var(--ease-out); }
 @keyframes toastBump { 40% { transform: translate(-50%, 0) scale(1.04); } }
 

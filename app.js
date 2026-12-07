@@ -123,7 +123,7 @@ function navigate(kind, change) {
     run();
     if (kind !== 'fade') {
       const from = kind === 'push' ? 'translateX(28%)' : 'translateX(-12%)';
-      $('#view').animate([{ transform: from, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 380, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' });
+      $('#view').animate([{ transform: from, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 460, easing: 'cubic-bezier(0.33, 1, 0.68, 1)' });
     }
     return;
   }
@@ -449,7 +449,7 @@ function openSheet(html, handler) {
   // Swapping one sheet for another (e.g. song menu -> playlists): resize smoothly instead of jumping.
   if (wasOpen && !reduceMotion.matches) {
     const h1 = sh.offsetHeight;
-    if (Math.abs(h1 - h0) > 2) sh.animate([{ height: `${h0}px` }, { height: `${h1}px` }], { duration: 340, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' });
+    if (Math.abs(h1 - h0) > 2) sh.animate([{ height: `${h0}px` }, { height: `${h1}px` }], { duration: 440, easing: 'cubic-bezier(0.33, 1, 0.68, 1)' });
   }
 }
 function closeSheet() {
@@ -970,6 +970,7 @@ function setHeldPos(t) {
   saveSession();
 }
 function next(auto = false) {
+  P.lastMove = 1;
   dlog('next', { auto, idx: P.idx, of: P.queue.length, repeat: P.repeat });
   if (!P.queue.length) return;
   let i = P.idx + 1;
@@ -993,6 +994,7 @@ function keepGoing() {
   return true;
 }
 function prev() {
+  P.lastMove = -1;
   dlog('prev', { idx: P.idx, of: P.queue.length });
   if (!P.queue.length) return;
   const held = !P.loadedId || isSilent();
@@ -1416,7 +1418,9 @@ function updateNowUI() {
   document.body.classList.add('has-mini');
   if (appearing && !reduceMotion.matches) { mini.classList.add('enter'); setTimeout(() => mini.classList.remove('enter'), 600); }
   const changed = shown.id && shown.id !== s.id;
-  const dir = P.idx >= shown.idx ? 1 : -1;
+  // Slide in from the side of the button pressed (Next = from the right, Previous = from the left), also when shuffling.
+  const dir = P.lastMove || (P.idx >= shown.idx ? 1 : -1);
+  P.lastMove = 0;
   shown.id = s.id;
   shown.idx = P.idx;
   $('#mini-art').innerHTML = coverImg(s.id);
@@ -1440,12 +1444,17 @@ function songChangeMotion(dir) {
   if (reduceMotion.matches) return;
   const slide = (el, dist, dur) => el?.animate(
     [{ transform: `translateX(${dir * dist}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }],
-    { duration: dur, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' },
+    { duration: dur, easing: 'cubic-bezier(0.33, 1, 0.68, 1)' },
   );
-  slide($('#np-art'), 56, 460);
-  slide($('.np-info .row-txt'), 24, 420);
-  slide($('#mini-art'), 16, 360);
-  slide($('.mini-main .row-txt'), 16, 360);
+  // Only animate what is on screen: the full-screen player is skipped while it is closed.
+  if ($('#now').classList.contains('open')) {
+    slide($('#np-art'), 56, 540);
+    slide($('.np-info .row-txt'), 24, 500);
+  }
+  if (!$('#mini').hidden) {
+    slide($('#mini-art'), 16, 440);
+    slide($('.mini-main .row-txt'), 16, 440);
+  }
 }
 let lastPlaying = null;
 function updatePlayState() {

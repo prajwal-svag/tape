@@ -296,7 +296,7 @@ body.sheet-open #sheet-bd { opacity: 1; pointer-events: auto; }
 }
 
 /* sleep timer sheet */
-.sleep { --ease: cubic-bezier(.32, .72, 0, 1); }
+.sleep { --ease: cubic-bezier(0.33, 1, 0.68, 1); }
 .status-wrap { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .35s var(--ease), opacity .25s; }
 .status-wrap.open { grid-template-rows: 1fr; opacity: 1; }
 .status-wrap > div { overflow: hidden; }
@@ -305,7 +305,7 @@ body.sheet-open #sheet-bd { opacity: 1; pointer-events: auto; }
 .sleep-status .btn { height: 32px; padding: 0 14px; background: var(--bg3); color: var(--fg); }
 
 .seg { position: relative; display: grid; grid-template-columns: 1fr 1fr; margin: 0 8px 20px; padding: 3px; border-radius: 10px; background: var(--bg3); }
-.seg-pill { position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc(50% - 3px); border-radius: 8px; background: #3a3a40; box-shadow: 0 1px 4px rgba(0,0,0,.35); transition: transform .35s var(--ease); }
+.seg-pill { position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc(50% - 3px); border-radius: 8px; background: #3a3a40; box-shadow: 0 1px 4px rgba(0,0,0,.35); transition: transform .42s var(--ease); }
 .seg[data-mode="songs"] .seg-pill { transform: translateX(100%); }
 .seg button { position: relative; height: 34px; font-size: 14px; font-weight: 600; text-align: center; color: var(--fg2); transition: color .25s; }
 .seg[data-mode="time"] [data-m="time"], .seg[data-mode="songs"] [data-m="songs"] { color: var(--fg); }
